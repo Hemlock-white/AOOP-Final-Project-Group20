@@ -1,0 +1,45 @@
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Name: Global Options
+      Class: rviz/GlobalOptions
+      Fixed Frame: map
+    - Name: RobotModel
+      Class: rviz/RobotModel
+      Robot Description: robot_description
+    - Name: TF
+      Class: rviz/TF
+    - Name: Map
+      Class: rviz/Map
+      Topic: /map
+      Alpha: 0.7
+    - Name: Local Costmap
+      Class: costmap_2d/Costmap2D
+      Topic: /move_base/local_costmap/costmap
+    - Name: Global Costmap
+      Class: costmap_2d/Costmap2D
+      Topic: /move_base/global_costmap/costmap
+    - Name: Global Path
+      Class: nav_msgs/Path
+      Topic: /move_base/NavfnROS/plan
+      Color: 0.8; 0.2; 0.2
+    - Name: Local Path
+      Class: nav_msgs/Path
+      Topic: /move_base/TrajectoryPlannerROS/local_plan
+      Color: 0.2; 0.8; 0.2
+  Enabled: true
+  Name: root
+  
+  Tools:
+    - Class: rviz/Interact
+    - Class: rviz/MoveCamera
+    - Class: rviz/Select
+    - Class: rviz/FocusCamera
+    - Class: rviz/Measure
+    - Class: rviz/SetInitialPose
+    - Class: rviz/SetGoal
+  Views:
+    Current:
+      Class: rviz/TopDownOrtho
+      Target Frame: map
+      Scale: 20

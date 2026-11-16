@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<launch>
+
+  <!-- launch in teleop_key 
+  <node name="urdf_spawner" pkg="gazebo_ros" type="spawn_model" output="screen" />
+  -->
+  <node name="teleop_key" pkg="shellbot_pkg" type="teleop_key.py" output="screen">
+    <param name="key_timeout" value="0.1"/>
+    <param name="key_repeat_rate" value="10"/>
+  </node>
+
+</launch>

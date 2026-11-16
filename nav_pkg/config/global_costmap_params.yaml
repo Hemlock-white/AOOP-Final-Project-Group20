@@ -1,0 +1,42 @@
+#old global_costmap configuration
+global_costmap:
+#  global_frame: map
+#  robot_base_frame: base_link
+#  update_frequency: 1.0
+  # static_map: true
+  # track_unknown_space: false
+  # width: 20.0       # 地圖寬度（需涵蓋 goal 和機器人）
+  # height: 20.0      # 地圖高度
+  resolution: 0.05
+  origin_x: -10.0   # costmap 的左下角原點
+  origin_y: -10.0
+
+#  plugins:
+#    - {name: static_layer, type: "costmap_2d::StaticLayer"}
+#    - {name: obstacle_layer, type: "costmap_2d::ObstacleLayer"}
+#    - {name: inflation_layer, type: "costmap_2d::InflationLayer"}
+
+
+#new global_costmap configuration (with conciderariton of rostopic echo /move_base/global_costmap/costmap -n 1)
+global_costmap:
+  global_frame: map
+  robot_base_frame: base_link
+  update_frequency: 5.0 #may need to be adjusted based on performance
+  publish_frequency: 2.0
+  transform_tolerance: 0.5
+  static_map: true
+  rolling_window: false
+
+#  width: 10.0         # 與 map 對齊
+#  height: 10.0        # 與 map 對齊
+#  origin_x: 0.0       # 與 map 對齊
+#  origin_y: 0.0
+
+  plugins:
+    - {name: static_layer, type: "costmap_2d::StaticLayer"}
+    - {name: obstacle_layer, type: "costmap_2d::ObstacleLayer"}
+    - {name: inflation_layer, type: "costmap_2d::InflationLayer"}
+
+static_layer:
+  map_topic: /map
+  subscribe_to_updates: true

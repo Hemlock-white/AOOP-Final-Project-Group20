@@ -1,0 +1,6 @@
+<launch>
+<!-- add to initialize pose in map->odom, must be same as init_gazebo.launch, this: 機器人在地圖 (map) 中的位置估計值, that: Gazebo 中模型的初始位置 -->
+    <!-- 自動送出 /initialpose，初始化 map→odom -->
+    <node pkg="rostopic" type="rostopic" name="init_pose_pub" output="screen"
+            args="pub -1 /initialpose geometry_msgs/PoseWithCovarianceStamped '{header: {frame_id: &quot;map&quot;}, pose: { pose: { position: {x: 0.0, y: 0.0, z: 0.2}, orientation: {z: 0.0, w: 1.0} }, covariance: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}}'" />
+</launch>

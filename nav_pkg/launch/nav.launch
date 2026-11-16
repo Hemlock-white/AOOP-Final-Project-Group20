@@ -1,0 +1,24 @@
+<launch>
+  <!-- 地圖伺服器 -->
+  <node pkg="map_server" type="map_server" name="map_server" args="$(find nav_pkg)/maps/map.yaml"/>
+
+  <!-- 假定位系統 -->
+  <node pkg="fake_localization" type="fake_localization" name="fake_localization" output="screen">
+    <param name="odom_frame_id" value="odom"/>
+    <param name="base_frame_id" value="base_link"/>
+    <param name="global_frame_id" value="map"/>
+  </node>
+
+  <!-- move_base 核心導航節點 -->
+  <node pkg="move_base" type="move_base" name="move_base" output="screen">
+    <rosparam file="$(find nav_pkg)/config/costmap_common_params.yaml" command="load" ns="global_costmap"/>
+    <rosparam file="$(find nav_pkg)/config/costmap_common_params.yaml" command="load" ns="local_costmap"/>
+    <rosparam file="$(find nav_pkg)/config/global_costmap_params.yaml" command="load"/>
+    <rosparam file="$(find nav_pkg)/config/local_costmap_params.yaml" command="load"/>
+    <rosparam file="$(find nav_pkg)/config/base_local_planner_params.yaml" command="load"/>
+    <param name="base_global_planner" value="navfn/NavfnROS"/>
+    <param name="base_local_planner" value="base_local_planner/TrajectoryPlannerROS"/>
+  </node>
+  
+
+</launch>

@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+.eggs/
+*.egg
+
+# ROS catkin build artifacts
+build/
+devel/
+install/
+logs/
+.catkin_workspace
+.catkin_tools/
+
+# Conda / virtualenv
+.conda/
+.venv/
+venv/
+env/
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Docker
+docker/.docker_build_cache/
+
+# Large binary files（STL 可保留，但 zip 不建議 track）
+*.zip

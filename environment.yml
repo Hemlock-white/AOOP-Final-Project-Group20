@@ -1,0 +1,54 @@
+name: shellbot
+channels:
+  - conda-forge
+  - defaults
+
+dependencies:
+  # Python 版本必須與 ROS Noetic 的 CPython 對齊
+  - python=3.8
+
+  # ── 數學 / 科學計算 ──────────────────────────────────────────────
+  - numpy=1.24.*
+  - scipy=1.10.*
+  - matplotlib=3.7.*
+  - sympy=1.12.*
+
+  # ── 機器人學 / 幾何 ──────────────────────────────────────────────
+  - transforms3d           # 旋轉矩陣、四元數轉換
+  # pinocchio: 未來加入剛體動力學時再加回，目前程式碼尚未使用
+  # 加法：在此行加 "- pinocchio"，mamba 會自動解析其龐大的依賴樹
+
+  # ── 開發工具 ─────────────────────────────────────────────────────
+  - jupyter
+  - ipykernel
+  - pytest
+  - black
+  - pylint
+  - pip                    # 必須明確列出，避免 conda 使用錯誤的 pip
+
+  # ── pip 安裝（ROS Python 橋接）──────────────────────────────────
+  - pip:
+    - rospkg                     # ROS 套件工具（查詢 package.xml）
+    - catkin-pkg                 # catkin 套件工具
+
+  # RL 套件（gymnasium, stable-baselines3, tensorboard, torch ~800MB）
+  # 未在程式碼中使用，故不在 Docker 建置時安裝，以避免下載逾時。
+  # 需要時在容器內手動安裝：
+  #   pip install -r /catkin_ws/src/requirements-rl.txt
+
+# ────────────────────────────────────────────────────────────────────
+# 安裝說明
+# ────────────────────────────────────────────────────────────────────
+# 前置條件（Windows 上使用 WSL2 或 Docker，見 Dockerfile）：
+#   在 WSL2/Linux 終端：
+#     conda env create -f environment.yml
+#     conda activate shellbot
+#
+# 啟用後，在此 conda 環境中執行 Python 腳本（非 ROS 節點）：
+#     python scripts/mathematica/test_kinematics.py
+#
+# ROS 節點仍需在 Docker 容器或 WSL2 的 ROS Noetic 環境中執行。
+# 搭配方式：
+#   1. 在 Docker 容器（含 ROS Noetic）中執行 roslaunch
+#   2. 在 conda shellbot 環境中執行 RL 訓練 / 數值分析
+#   兩者透過 rospy 跨進程通訊，或使用 rospypi 橋接

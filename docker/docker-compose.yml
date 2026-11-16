@@ -1,0 +1,86 @@
+version: "3.8"
+
+# =============================================================================
+# docker-compose.yml — ShellBot 開發環境
+#
+# 使用方式（在 Topic-study/ 目錄下）：
+#
+#   啟動開發容器（帶 GUI）：
+#     docker compose up shellbot-dev
+#
+#   只執行 roscore：
+#     docker compose up roscore
+#
+#   執行完整模擬：
+#     docker compose up shellbot-sim
+#
+# Windows WSL2 GUI 設定：
+#   WSLg 已內建 X server，直接執行即可。
+#   若使用 VcXsrv，先執行 VcXsrv 並設 DISPLAY=host.docker.internal:0.0
+# =============================================================================
+
+services:
+
+  # ── roscore（主 ROS 網路）──────────────────────────────────────────────────
+  roscore:
+    image: ros:noetic-robot
+    command: roscore
+    network_mode: host
+    environment:
+      - ROS_MASTER_URI=http://localhost:11311
+    restart: unless-stopped
+
+  # ── 開發容器（互動式 shell）──────────────────────────────────────────────
+  shellbot-dev:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: shellbot:noetic
+    container_name: shellbot_dev
+    network_mode: host
+    stdin_open: true
+    tty: true
+    environment:
+      - DISPLAY=${DISPLAY:-:0}
+      - ROS_MASTER_URI=http://localhost:11311
+      - ROS_HOSTNAME=localhost
+      - QT_X11_NO_MITSHM=1
+    volumes:
+      # 掛載源碼（實時同步，無需重建 image）
+      - ../shellbot_pkg:/catkin_ws/src/shellbot_pkg
+      - ../nav_pkg:/catkin_ws/src/nav_pkg
+      # 掛載 RL 環境（待開發）
+      - ../rl_env:/catkin_ws/src/rl_env
+      # X11 socket（Linux / WSL2 with WSLg）
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      # 掛載 catkin build cache（加速重複建置）
+      - shellbot_build:/catkin_ws/build
+      - shellbot_devel:/catkin_ws/devel
+    depends_on:
+      - roscore
+    command: bash
+
+  # ── 完整模擬（Gazebo + RViz + 所有節點）────────────────────────────────
+  shellbot-sim:
+    extends:
+      service: shellbot-dev
+    container_name: shellbot_sim
+    command: >
+      bash -c "
+        source /catkin_ws/devel/setup.bash &&
+        roslaunch shellbot_pkg simulation.launch
+      "
+
+  # ── RL 訓練（無 GUI，使用 conda shellbot 環境）──────────────────────────
+  shellbot-train:
+    extends:
+      service: shellbot-dev
+    container_name: shellbot_train
+    command: >
+      bash -c "
+        conda run -n shellbot python /catkin_ws/src/rl_env/train.py
+      "
+
+volumes:
+  shellbot_build:
+  shellbot_devel:

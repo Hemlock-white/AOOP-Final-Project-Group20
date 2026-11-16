@@ -1,0 +1,14 @@
+# RL training dependencies — install separately inside the container
+# when RL environment development begins.
+#
+# Usage (inside Docker container, with conda shellbot env active):
+#   conda activate shellbot
+#   pip install -r requirements-rl.txt
+#
+# Note: torch alone is ~800 MB. Ensure stable network before installing.
+# For CPU-only (no GPU in container): replace torch with torch --index-url https://download.pytorch.org/whl/cpu
+
+torch>=2.0
+gymnasium==0.29.*
+stable-baselines3==2.3.*
+tensorboard==2.14.*

@@ -31,6 +31,7 @@ x_msg.layout.dim[0].stride = 18
 x_up_msg = Float64MultiArray()
 x_up_msg.layout.dim = [MultiArrayDimension()]
 x_up_msg.layout.dim[0].stride = 3
+x_centers_msg = Float64MultiArray()                                  # current sphere centres, 6 x [x, y, phi, theta]
 
 # arrays declarations
 x = []                                                               # current feet position
@@ -263,14 +264,15 @@ def get_simulated_joints(joint_msgs):
     # current upper legs coordinates
     x_up = kinematic_laws.f_upper(joint_states[24], joint_states[25])
 
-    # current bottom centers coordinates
-    if clik_index == 1:
+    # current bottom centers coordinates - always computed, so they are ready before CLIK 1 starts
+    for j in range(1, 7):
 
-        for j in range(1, 7):
+        x_center_j = kinematic_laws.f_center(j, joint_states[4*j-4], joint_states[4*j-3], joint_states[4*j-2], joint_states[4*j-1])
+        x_centers[4*j-4 : 4*j-2] = x_center_j[0:2,0]        # x, y
+        x_centers[4*j-2 : 4*j] = x_center_j[3:5,0]          # phi, theta
 
-            x_center_j = kinematic_laws.f_center(j, joint_states[4*j-4], joint_states[4*j-3], joint_states[4*j-2], joint_states[4*j-1])
-            x_centers[4*j-4 : 4*j-2] = x_center_j[0:2,0]        # fill center pose vector - 4/6 values
-            x_centers[4*j-2 : 4*j] = x_center_j[3:5,0]
+    x_centers_msg.data = list(x_centers)
+    actual_centers_pub.publish(x_centers_msg)
 
     x_msg.data = x
     x_up_msg.data = x_up
@@ -291,14 +293,16 @@ if __name__ == "__main__":
     rospy.Subscriber('theta1', Float64, theta1_update)
     rospy.Subscriber('clik_index', Float64, clik_index_update)
     rospy.Subscriber('des_upper_positions', Float64MultiArray, update_des_upper_positions)
-    rospy.Subscriber('joint_states', JointState, get_simulated_joints)
     
 
     motor_controller_pub = rospy.Publisher('/shellbot_legs_controller/command', Float64MultiArray, queue_size=1)
     actual_feet_pub = rospy.Publisher('actual_feet', Float64MultiArray, queue_size=1)
     actual_upper_pub = rospy.Publisher('actual_upper', Float64MultiArray, queue_size=1)
+    actual_centers_pub = rospy.Publisher('actual_centers', Float64MultiArray, queue_size=1)
     inv_kin_pos_pub = rospy.Publisher('inv_kin_pos', Float64MultiArray, queue_size=1)
     qdot_pub = rospy.Publisher('qdot', Float64MultiArray, queue_size=1)
+
+    rospy.Subscriber('joint_states', JointState, get_simulated_joints)
 
     print("inverse_kinematic_server is online.")
     rate = rospy.Rate(1 / DT)  # Hz

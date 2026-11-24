@@ -134,6 +134,7 @@ height = -162.3      # robot center - ground distance (in robot frame)
 dist = 270
 
 current_position = np.array([])    # current positions vector initialization
+actual_centers = None              # 6 x [x, y, phi, theta] of the sphere centres, filled by /actual_centers
 
 # modes: hexapod, shell, to_hexapod, to_shell
 mode = "hexapod"     # mode initialization
@@ -283,162 +284,57 @@ def bottom_closure_positions(leg_j, is_first_step, tau, q1, q1_old, q1_radial):
     return current_position
 
 
-# bottom legs trajectories for making robot close
-def bottom_closure_centers(leg_j, is_first_step, tau):
-
-    if is_first_step:
-        resting_legs = [0, 2, 4]
-        moving_legs = [1, 3, 5]
-    else:
-        resting_legs = [1, 3, 5]
-        moving_legs = [0, 2, 4]
-
-    # these feet will be kept to the ground "pushing backward"
-    if leg_j in resting_legs and is_first_step:
-
-        final_position = np.array([17*cos(leg_j*pi/3)+50.6*sin(leg_j*pi/3), -50.6*cos(leg_j*pi/3)+17*sin(leg_j*pi/3), -1.34+leg_j*pi/3, 6.02])
-
-    # these feet will advance
-    elif leg_j in moving_legs and is_first_step:
-
-        final_position = np.array([(17*cos(leg_j*pi/3)+50.6*sin(leg_j*pi/3))*(1-tau) + radius*(1-cos(sin(tau*pi)))*cos(-72*pi/180 + leg_j*pi/3), (-50.6*cos(leg_j*pi/3)+17*sin(leg_j*pi/3))*(1-tau) + radius*(1-cos(sin(tau*pi)))*sin(-72*pi/180 + leg_j*pi/3), -72*pi/180 + leg_j*pi/3, 2*pi+0.5*sin(tau*pi)])
-
-    # these feet will be kept to the ground "pushing backward"
-    elif leg_j in resting_legs and not is_first_step:
-
-        final_position = np.array([0, 0, -72*pi/180 + leg_j*pi/3, 2*pi])
-
-    # these feet will advance
-    elif leg_j in moving_legs and not is_first_step:
-
-        final_position = np.array([(17*cos(leg_j*pi/3)+50.6*sin(leg_j*pi/3))*(1-tau) + radius*(1-cos(sin(tau*pi)))*cos(-72*pi/180 + leg_j*pi/3), (-50.6*cos(leg_j*pi/3)+17*sin(leg_j*pi/3))*(1-tau) + radius*(1-cos(sin(tau*pi)))*sin(-72*pi/180 + leg_j*pi/3), -72*pi/180 + leg_j*pi/3, 2*pi+0.5*sin(tau*pi)])
-
-    else:
-
-        raise Exception('left_step: leg_j must be in [1-6]')
-
-    return final_position
-
-
-# bottom legs velocities for making robot close
-def bottom_closure_centers_velocities(leg_j, is_first_step, tau):
-
-    if is_first_step:
-        resting_legs = [0, 2, 4]
-        moving_legs = [1, 3, 5]
-    else:
-        resting_legs = [1, 3, 5]
-        moving_legs = [0, 2, 4]
-
-    if leg_j in resting_legs and is_first_step:
-
-        final_velocity = np.array([0, 0, 0, 0])
-
-    elif leg_j in moving_legs and is_first_step:
-
-        final_velocity = np.array([-17*cos(leg_j*pi/3)-50.6*sin(leg_j*pi/3) + pi*radius*cos(pi*tau)*sin(sin(pi*tau))*cos(-72*pi/180 + leg_j*pi/3), 50.6*cos(leg_j*pi/3)-17*sin(leg_j*pi/3) + pi*radius*cos(pi*tau)*sin(sin(pi*tau))*sin(-72*pi/180 + leg_j*pi/3), 0, 0.5*pi*cos(tau*pi)])
-
-    elif leg_j in resting_legs and not is_first_step:
-
-        final_velocity = np.array([0, 0, 0, 0])
-
-    elif leg_j in moving_legs and not is_first_step:
-
-        final_velocity = np.array([-17*cos(leg_j*pi/3)-50.6*sin(leg_j*pi/3) + pi*radius*cos(pi*tau)*sin(sin(pi*tau))*cos(-72*pi/180 + leg_j*pi/3), 50.6*cos(leg_j*pi/3)-17*sin(leg_j*pi/3) + pi*radius*cos(pi*tau)*sin(sin(pi*tau))*sin(-72*pi/180 + leg_j*pi/3), 0, 0.5*pi*cos(tau*pi)])
-
-    else:
-
-        raise Exception('left_step: leg_j must be in [1-6]')
-
-    return final_velocity
-
-
 # pose [x, y, phi, theta] of a sphere centre when the robot is a closed ball (leg_j is 0-based)
 def closed_center(leg_j):
 
     return np.array([0., 0., -72*pi/180 + leg_j*pi/3, 2*pi])
 
 
-# bottom legs trajectories for making robot open ### here first_step is reverted ###
-def bottom_opening_centers(leg_j, is_first_step, tau):
+# pose where opening step 1 leaves a sphere centre (0-based leg index)
+def open_center(leg_j):
 
-    x_final = -26.6
-    y_final = -29.9
-    third_angle = -2.29
-
-    if is_first_step:
-        resting_legs = [6, 2, 4]
-        moving_legs = [1, 3, 5]
-    else:
-        resting_legs = [1, 3, 5]
-        moving_legs = [6, 2, 4]
-
-    # these legs will be kept to the ground
-    if leg_j in resting_legs and is_first_step:
-
-        final_position = np.array([x_final*cos(leg_j*pi/3)-y_final*sin(leg_j*pi/3), y_final*cos(leg_j*pi/3)+x_final*sin(leg_j*pi/3), third_angle+leg_j*pi/3, 2*pi-0.38])
-
-    # these legs will advance 
-    elif leg_j in moving_legs and is_first_step:
-
-        final_position = np.array([(x_final*cos(leg_j*pi/3)-y_final*sin(leg_j*pi/3))*(1-tau) + radius*(1-cos(sin(tau*pi)))*cos(third_angle + leg_j*pi/3), (y_final*cos(leg_j*pi/3)+x_final*sin(leg_j*pi/3))*(1-tau) + radius*(1-cos(sin(tau*pi)))*sin(third_angle + leg_j*pi/3), third_angle + leg_j*pi/3, 2*pi+0.5*sin(tau*pi)-0.38*(1-tau)])
-
-    # these feet will be kept to the ground "pushing backward"
-    elif leg_j in resting_legs and not is_first_step:
-
-        final_position = np.array([0, 0, third_angle + leg_j*pi/3, 2*pi])
-
-    # these feet will advance
-    elif leg_j in moving_legs and not is_first_step:
-
-        final_position = np.array([(x_final*cos(leg_j*pi/3)-y_final*sin(leg_j*pi/3))*(1-tau) + radius*(1-cos(sin(tau*pi)))*cos(third_angle + leg_j*pi/3), (y_final*cos(leg_j*pi/3)+x_final*sin(leg_j*pi/3))*(1-tau) + radius*(1-cos(sin(tau*pi)))*sin(third_angle + leg_j*pi/3), third_angle + leg_j*pi/3, 2*pi+0.5*sin(tau*pi)-0.38*(1-tau)])
-
-    else:
-
-        raise Exception('left_step: leg_j must be in [1-6]')
-
-    return final_position
+    a = (leg_j + 1) * pi/3
+    return np.array([-26.6*cos(a) + 29.9*sin(a), -29.9*cos(a) - 26.6*sin(a), -2.29 + a, 2*pi - 0.38])
 
 
-# bottom legs trajectories for making robot open
-def bottom_opening_centers_velocities(leg_j, is_first_step, tau):
+# time law: s goes 0 -> 1 like tau, but starts and stops with zero speed
+def smooth(tau):
 
-    x_final = -26.6
-    y_final = -29.9
-    third_angle = -2.29
+    return (1 - cos(pi*tau)) / 2
 
-    if is_first_step:
-        resting_legs = [6, 2, 4]
-        moving_legs = [1, 3, 5]
-    else:
-        resting_legs = [1, 3, 5]
-        moving_legs = [6, 2, 4]
 
-    # these feet will be kept to the ground "pushing backward"
-    if leg_j in resting_legs and is_first_step:
+# ds/dtau, the slope of smooth()
+def smooth_rate(tau):
 
-        final_velocity = np.array([0, 0, 0, 0])
+    return pi/2 * sin(pi*tau)
 
-    # these feet will advance
-    elif leg_j in moving_legs and is_first_step:
 
-        final_velocity = np.array([-x_final*cos(leg_j*pi/3)+y_final*sin(leg_j*pi/3) + pi*radius*cos(pi*tau)*sin(sin(pi*tau))*cos(third_angle + leg_j*pi/3), -y_final*cos(leg_j*pi/3)-x_final*sin(leg_j*pi/3) + pi*radius*cos(pi*tau)*sin(sin(pi*tau))*sin(third_angle + leg_j*pi/3), 0, 0.25*pi*cos(tau*pi)+0.38])
+SHELL_TILT = 0.5    # [rad] extra theta at mid-step: tips the moving shell up so it clears its neighbours
 
-    # these feet will be kept to the ground "pushing backward"
-    elif leg_j in resting_legs and not is_first_step:
+# moving shell: straight line start -> goal, plus a bulge that rises and falls once
+def shell_center_pose(start, goal, s):
 
-        final_velocity = np.array([0, 0, 0, 0])
+    lift = sin(pi*s)                         # 0 -> 1 -> 0 while s goes 0 -> 1
+    bulge = radius * (1 - cos(lift))         # [mm] outward push along the goal heading
+    pose = start + (goal - start) * s        # all four coordinates are interpolated
+    pose[0] += bulge * cos(goal[2])
+    pose[1] += bulge * sin(goal[2])
+    pose[3] += SHELL_TILT * lift
+    return pose
 
-    # these feet will advance
-    elif leg_j in moving_legs and not is_first_step:
 
-        final_velocity = np.array([-x_final*cos(leg_j*pi/3)+y_final*sin(leg_j*pi/3) + pi*radius*cos(pi*tau)*sin(sin(pi*tau))*cos(third_angle + leg_j*pi/3), -y_final*cos(leg_j*pi/3)-x_final*sin(leg_j*pi/3) + pi*radius*cos(pi*tau)*sin(sin(pi*tau))*sin(third_angle + leg_j*pi/3), 0, 0.25*pi*cos(tau*pi)+0.38])
+# time derivative of shell_center_pose: d/dt = d/ds * ds/dt (chain rule)
+def shell_center_velocity(start, goal, s, ds_dt):
 
-    else:
+    lift = sin(pi*s)
+    dlift = pi * cos(pi*s)                   # d(lift)/ds
+    dbulge = radius * sin(lift) * dlift      # d(bulge)/ds
+    vel = goal - start                       # d/ds of the straight line
+    vel[0] += dbulge * cos(goal[2])
+    vel[1] += dbulge * sin(goal[2])
+    vel[3] += SHELL_TILT * dlift
+    return vel * ds_dt
 
-        raise Exception('left_step: leg_j must be in [1-6]')
-
-    return -final_velocity
 
 # bottom legs trajectories for making robot open
 def bottom_opening_tiptoes(leg_j, is_first_step, tau, q1, q1_radial):
@@ -608,6 +504,15 @@ def actual_feet_update(actual_feet_msg):
     actual_feet = actual_feet_msg.data
 
 
+# callback for /actual_centers topic listener
+def actual_centers_update(actual_centers_msg):
+
+    global actual_centers
+    values = np.asarray(actual_centers_msg.data, dtype=float)
+    if values.shape == (24,) and np.isfinite(values).all():
+        actual_centers = values.reshape(6, 4)
+
+
 # callback for /up_coord topic listener
 def up_coord_update(up_coord_msg):
 
@@ -654,6 +559,7 @@ if __name__ == "__main__":
     rospy.Subscriber('actual_feet', Float64MultiArray, actual_feet_update)
     rospy.Subscriber('des_pose', Pose, pose_update)
     rospy.Subscriber('up_coord', Float64MultiArray, up_coord_update)
+    rospy.Subscriber('actual_centers', Float64MultiArray, actual_centers_update)
 
     # add sub to gazebo's model/pose
     rospy.Subscriber('/gazebo/model_states', ModelStates, model_pose_callback)
@@ -873,12 +779,27 @@ if __name__ == "__main__":
                 
                 # full robot closing
                 elif closure_step == 4:
-                    
-                    tau += real_dt / (GAIT_STEP_TIME * 2)
 
-                    for leg_j in range(1, 7):
-                        des_feet_position[(leg_j-1),:] = bottom_closure_centers(leg_j-1, is_first_step, tau)
-                        des_feet_velocity[(leg_j-1),:] = bottom_closure_centers_velocities(leg_j-1, is_first_step, tau)
+                    if tau == 0:
+                        if actual_centers is None:
+                            rate.sleep()
+                            continue
+                        center_start = actual_centers.copy()
+
+                    dtau_dt = 1 / (GAIT_STEP_TIME * 2)                      # tau runs 0 -> 1 in 2 s
+                    tau += real_dt * dtau_dt
+                    s = smooth(min(tau, 1.))                                 # min(): never overshoot on the last tick
+                    ds_dt = smooth_rate(min(tau, 1.)) * dtau_dt              # chain rule: ds/dt = ds/dtau * dtau/dt
+                    moving_legs = [1, 3, 5] if is_first_step else [0, 2, 4]
+
+                    for leg_j in range(6):                                   # 0-based here
+                        goal = closed_center(leg_j)
+                        if leg_j in moving_legs:
+                            des_feet_position[leg_j, :] = shell_center_pose(center_start[leg_j], goal, s)
+                            des_feet_velocity[leg_j, :] = shell_center_velocity(center_start[leg_j], goal, s, ds_dt)
+                        else:
+                            des_feet_position[leg_j, :] = center_start[leg_j] if is_first_step else goal
+                            des_feet_velocity[leg_j, :] = 0
 
                     if tau >= 1 and is_first_step:
                         is_first_step = False
@@ -940,11 +861,26 @@ if __name__ == "__main__":
                 # step 1 - make bottom legs open and make the robot lift
                 if opening_step == 1:
 
-                    tau += real_dt / (GAIT_STEP_TIME * 2)
+                    if tau == 0:
+                        if actual_centers is None:
+                            rate.sleep()
+                            continue
+                        center_start = actual_centers.copy()
 
-                    for leg_j in range(1, 7):
-                        des_feet_position[(leg_j-1),:] = bottom_opening_centers(leg_j, is_first_step, 1 - tau)
-                        des_feet_velocity[(leg_j-1),:] = bottom_opening_centers_velocities(leg_j, is_first_step, 1 - tau)
+                    dtau_dt = 1 / (GAIT_STEP_TIME * 2)
+                    tau += real_dt * dtau_dt
+                    s = smooth(min(tau, 1.))
+                    ds_dt = smooth_rate(min(tau, 1.)) * dtau_dt
+                    moving_legs = [1, 3, 5] if not is_first_step else [0, 2, 4]     # opening starts with is_first_step = False
+
+                    for leg_j in range(6):
+                        goal = open_center(leg_j)
+                        if leg_j in moving_legs:
+                            des_feet_position[leg_j, :] = shell_center_pose(center_start[leg_j], goal, s)
+                            des_feet_velocity[leg_j, :] = shell_center_velocity(center_start[leg_j], goal, s, ds_dt)
+                        else:
+                            des_feet_position[leg_j, :] = center_start[leg_j] if not is_first_step else goal
+                            des_feet_velocity[leg_j, :] = 0
 
                     if tau >= 1 and not is_first_step:
                         is_first_step = True

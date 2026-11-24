@@ -76,10 +76,19 @@ services:
     extends:
       service: shellbot-dev
     container_name: shellbot_train
-    command: >
-      bash -c "
-        conda run -n shellbot python /catkin_ws/src/rl_env/train.py
-      "
+    working_dir: /catkin_ws/src/rl_env
+    command:
+      - conda
+      - run
+      - --no-capture-output
+      - -n
+      - shellbot
+      - bash
+      - -c
+      - |
+        if [[ -f train.py ]]; then exec python train.py; fi
+        echo "No train.py yet. Opening the shellbot training environment."
+        exec bash
 
 volumes:
   shellbot_build:

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Docker entrypoint：建置 catkin workspace 並啟動 shell
 
-set -e
+set -eo pipefail
 
 source /opt/ros/noetic/setup.bash
 

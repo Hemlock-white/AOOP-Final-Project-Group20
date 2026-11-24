@@ -244,7 +244,7 @@ The `docker/docker-compose.yml` defines four services:
 | `roscore` | Standalone ROS master (rarely needed separately) | `docker compose up roscore` |
 | `shellbot-dev` | Interactive development shell | `docker compose up shellbot-dev` |
 | `shellbot-sim` | Launch full simulation directly | `docker compose up shellbot-sim` |
-| `shellbot-train` | RL training in conda env (future use) | `docker compose up shellbot-train` |
+| `shellbot-train` | Run `rl_env/train.py` when present, or open the training shell | `docker compose -f docker/docker-compose.yml run --rm shellbot-train` |
 
 **Most of the time you will use `shellbot-dev`** — it gives you a shell inside the container where you can run any `roslaunch`, `rostopic`, or `catkin_make` command.
 

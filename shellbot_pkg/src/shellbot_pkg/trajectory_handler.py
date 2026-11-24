@@ -353,6 +353,12 @@ def bottom_closure_centers_velocities(leg_j, is_first_step, tau):
     return final_velocity
 
 
+# pose [x, y, phi, theta] of a sphere centre when the robot is a closed ball (leg_j is 0-based)
+def closed_center(leg_j):
+
+    return np.array([0., 0., -72*pi/180 + leg_j*pi/3, 2*pi])
+
+
 # bottom legs trajectories for making robot open ### here first_step is reverted ###
 def bottom_opening_centers(leg_j, is_first_step, tau):
 
@@ -899,6 +905,8 @@ if __name__ == "__main__":
 
                     mode = "shell"
                     is_first_step = False
+                    closure_step = 0        # ready for the next closing
+                    opening_step = 1        # ready for the opening
                     print("shell mode")
                     
             # ------------------------------ opening procedure ------------------------------
@@ -1072,15 +1080,25 @@ if __name__ == "__main__":
                 elif opening_step == 6:
 
                     mode = "hexapod"
+                    opening_step = 1        # ready for the next opening
+                    closure_step = 0        # ready for the next closing
+                    m = 1
+                    q1 = 0.
+                    q1_old = 0.
+                    tau = 0.
+                    is_first_step = True
 
 
             # ------------------------------ shell mode ------------------------------
             elif mode == "shell":
 
                 # shell still positions
-                for leg_j in range(1, 7):
-                    des_feet_position[(leg_j-1),:] = [0, 0, -72*pi/180 + (leg_j-1)*pi/3, 2*pi]
-                    des_feet_velocity[(leg_j-1),:] = np.array([0, 0, 0, 0])
+                for leg_j in range(6):
+                    des_feet_position[leg_j, :] = closed_center(leg_j)
+                    des_feet_velocity[leg_j, :] = 0
+
+                des_feet_msg.data = kinematic_laws.flatten(des_feet_position)
+                des_feet_vel_msg.data = kinematic_laws.flatten(des_feet_velocity)
 
 
             # data publishing - TODO questi potrebbero essere tolti

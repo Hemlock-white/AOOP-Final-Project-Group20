@@ -3,7 +3,7 @@
 A morphing robot that switches between **hexapod walking mode** and **spherical shell mode**.  
 Built on **ROS Noetic + Gazebo 11**, running on **Python 3.8**.
 
-> **Current status (2026-06):** Simulation only. Teleop and navigation-stack path planning work in RViz. The Gazebo robot receives joint commands and moves its legs, but full locomotion in Gazebo physics is not yet stable — the robot's body does not travel to the goal position. See [Known Limitations](#known-limitations).
+> **Simulation status (2026-11-25).** In the packaged Gazebo world, the six-legged robot reached a 1 m navigation goal with 7.6 cm remaining (10 cm goal tolerance). RViz and the planner receive measured Gazebo body odometry. Sphere rolling is future work.
 
 ---
 
@@ -124,7 +124,7 @@ shellbot_pkg/
 │   ├── trajectory_handler.py      # ROS node: translates cmd_vel into foot trajectories
 │   ├── gait_handler.py            # Older gait logic (not used in sim, kept for reference)
 │   ├── teleop_key.py              # ROS node: curses keyboard → publishes cmd_vel
-│   ├── odom_broadcaster.py        # ROS node: dead-reckoning odometry (integrates cmd_vel)
+│   ├── odom_broadcaster.py        # ROS node: measured Gazebo body pose and twist
 │   ├── dynamixel_driver.py        # Hardware driver for real Dynamixel servos (not used in sim)
 │   └── ROS_connector.py           # Utility: single-topic subscriber helper
 ├── models/                        # URDF/Xacro robot description (joints, links, inertia)
@@ -157,7 +157,7 @@ inverse_kinematic_server.py  — CLIK: Jacobian-based IK at 20 Hz
       ▼
 Gazebo ROS Control  — PID position controllers drive the physical joints
       │  /joint_states (36 actual joint angles, fed back to IK server)
-      └► /gazebo/model_states (body pose, fed back to trajectory_handler for yaw PID)
+      └► /gazebo/model_states (body pose, fed back to trajectory_handler for heading feedback)
 ```
 
 #### `nav_pkg` — the navigation stack wrapper
@@ -188,8 +188,8 @@ map  ──[fake_localization]──►  odom  ──[odom_broadcaster]──►
                                                                └──[robot_state_publisher]──► all leg links
 ```
 
-- `map → odom`: published by `fake_localization` based on `/initialpose` + odometry. This is the "localization" transform — how far the robot has moved in the known map.
-- `odom → base_link`: published by `odom_broadcaster.py` by integrating `cmd_vel`. This is dead-reckoning odometry.
+- `map → odom`: published by `fake_localization` using Gazebo ground truth and the odometry transform. RViz’s 2D Pose Estimate sets the map alignment.
+- `odom → base_link`: published by `odom_broadcaster.py` using the timestamp and pose from Gazebo’s `/base_pose_ground_truth`.
 - `base_link → leg links`: published by `robot_state_publisher` from `/joint_states`. This is pure forward kinematics.
 
 ---
@@ -218,7 +218,7 @@ All commands below are run in your **Ubuntu 22.04 WSL2 terminal**.
 
 ```bash
 # 1. Navigate to the project root (adjust path to match your Windows location)
-cd /mnt/c/Users/user/Downloads/Topic-study
+cd /mnt/c/Users/user/Downloads/2026_Fall/AOOP/AOOP-Final-Project-Group20
 
 # 2. Build the Docker image  (~10-20 minutes, downloads ~3 GB)
 docker build -t shellbot:noetic .
@@ -233,7 +233,7 @@ The `docker build` step is a one-time operation. It:
 - Installs all required ROS control and navigation packages
 - Installs Miniconda and creates the `shellbot` conda environment
 - Installs numpy/scipy/transforms3d into the system Python for ROS nodes
-- Runs `rosdep init && rosdep update`
+- Updates the rosdep database
 
 ### Docker Services Overview
 
@@ -241,9 +241,9 @@ The `docker/docker-compose.yml` defines four services:
 
 | Service | Purpose | Command |
 |---------|---------|---------|
-| `roscore` | Standalone ROS master (rarely needed separately) | `docker compose up roscore` |
-| `shellbot-dev` | Interactive development shell | `docker compose up shellbot-dev` |
-| `shellbot-sim` | Launch full simulation directly | `docker compose up shellbot-sim` |
+| `roscore` | Standalone ROS master (rarely needed separately) | `docker compose -f docker/docker-compose.yml up roscore` |
+| `shellbot-dev` | Interactive development shell | `docker compose -f docker/docker-compose.yml run --rm --no-deps --name shellbot_dev shellbot-dev` |
+| `shellbot-sim` | Launch full simulation directly | `docker compose -f docker/docker-compose.yml up shellbot-sim` |
 | `shellbot-train` | Run `rl_env/train.py` when present, or open the training shell | `docker compose -f docker/docker-compose.yml run --rm shellbot-train` |
 
 **Most of the time you will use `shellbot-dev`** — it gives you a shell inside the container where you can run any `roslaunch`, `rostopic`, or `catkin_make` command.
@@ -253,9 +253,9 @@ The `docker/docker-compose.yml` defines four services:
 **Step 1 — Start the development container:**
 
 ```bash
-# From the Topic-study/ directory:
-cd /mnt/c/Users/user/Downloads/Topic-study
-docker compose -f docker/docker-compose.yml up shellbot-dev
+# From the AOOP-Final-Project-Group20/ directory:
+cd /mnt/c/Users/user/Downloads/2026_Fall/AOOP/AOOP-Final-Project-Group20
+docker compose -f docker/docker-compose.yml run --rm --no-deps --name shellbot_dev shellbot-dev
 ```
 
 The entrypoint will auto-run `catkin_make` and source `devel/setup.bash`. You will see:
@@ -336,8 +336,8 @@ mkdir -p ~/catkin_ws/src
 cd ~/catkin_ws/src
 
 # Either clone or symlink the project packages:
-ln -s /path/to/Topic-study/shellbot_pkg .
-ln -s /path/to/Topic-study/nav_pkg .
+ln -s /path/to/AOOP-Final-Project-Group20/shellbot_pkg .
+ln -s /path/to/AOOP-Final-Project-Group20/nav_pkg .
 
 cd ~/catkin_ws
 catkin_make
@@ -364,13 +364,13 @@ What this starts:
 | Gazebo 11 | Physics simulator — renders 3-D world, drives joint PID controllers |
 | RViz | Visualization — shows robot model, map, costmaps, planned paths |
 | `map_server` | Publishes the static occupancy grid map from `nav_pkg/maps/map.yaml` |
-| `fake_localization` | Publishes `map→odom` TF based on `/initialpose` and `/odom` |
+| `fake_localization` | Publishes `map→odom` TF from Gazebo truth, odometry TF and the initial pose |
 | `init_pose` | One-shot node: publishes initial robot pose to seed `fake_localization` |
 | `move_base` | Navigation stack — receives 2D goals, produces `cmd_vel` |
 | `controller_manager` | Spawns 36 joint PID position controllers inside Gazebo |
 | `inverse_kinematic_server.py` | CLIK IK loop — converts foot targets to 36 joint angles at 20 Hz |
 | `trajectory_handler.py` | Converts `cmd_vel` + mode into desired foot position trajectories |
-| `odom_broadcaster.py` | Integrates `cmd_vel` into dead-reckoning odometry, publishes `odom→base_link` TF |
+| `odom_broadcaster.py` | Republishes measured base odometry and broadcasts `odom→base_link` TF |
 
 ---
 
@@ -445,13 +445,13 @@ The navigation stack is already running inside `simulation.launch`. No extra nod
 source /catkin_ws/devel/setup.bash
 
 # Map is being published
-rostopic echo /map --once
+rostopic echo -n 1 /map/info
 
 # move_base is ready
 rostopic echo /move_base/status --once
 
-# cmd_vel is wired (should show zeros when idle)
-rostopic echo /cmd_vel
+# Check the velocity publishers and subscribers
+rostopic info /cmd_vel
 ```
 
 **4. Set a navigation goal in RViz:**
@@ -462,7 +462,7 @@ RViz publishes to `/move_base_simple/goal`.
 
 **5. Observe:**
 - In RViz: the global path (green) and local path (blue/red) will appear; the robot model follows the planned path.
-- In Gazebo: the robot's legs animate (CLIK joint commands are sent), but the rigid-body does not physically translate to the goal — see [Known Limitations](#known-limitations).
+- In Gazebo, watch the chassis move relative to the world grid. On arrival, compare the final world pose with the goal and the tolerance configured in the local planner.
 
 **6. Cancel a goal:**
 
@@ -528,7 +528,7 @@ jupyter notebook --ip=0.0.0.0 --no-browser
 
 ```bash
 # In Ubuntu 22.04 WSL2 — install Miniconda first if needed
-conda env create -f /mnt/c/Users/user/Downloads/Topic-study/environment.yml
+conda env create -f environment.yml  # from the project root
 conda activate shellbot
 ```
 
@@ -545,11 +545,11 @@ conda activate shellbot
       │ /des_pose (Pose)
       │ /up_coord (Float64MultiArray)
       ▼
-[trajectory_handler.py] ◄── /gazebo/model_states (yaw feedback for PID)
+[trajectory_handler.py] ◄── /gazebo/model_states (measured yaw)
       │  ◄── /actual_feet  (Float64MultiArray 18)
-      │  ◄── /actual_upper (Float64MultiArray  3)
-      │ /des_feet_position  (Float64MultiArray 18)
-      │ /des_feet_velocity  (Float64MultiArray 18)
+      │  ◄── /actual_centers (Float64MultiArray 24)
+      │ /des_feet_position  (Float64MultiArray 24)
+      │ /des_feet_velocity  (Float64MultiArray 24)
       │ /des_upper_positions(Float64MultiArray  2)
       │ /theta1             (Float64)
       │ /clik_index         (Float64)
@@ -558,8 +558,7 @@ conda activate shellbot
       │ /shellbot_legs_controller/command (Float64MultiArray 36)
       ▼
 [Gazebo ROS Control — 36 joint position controllers]
-      │ /actual_feet  (Float64MultiArray 18) ──► trajectory_handler
-      │ /actual_upper (Float64MultiArray  3) ──► trajectory_handler
+      └──► /joint_states ──► inverse_kinematic_server ──► /actual_feet, /actual_centers
 
 [move_base] ──► /cmd_vel ──► trajectory_handler   (navigation mode)
 [map_server] ──► /map
@@ -591,17 +590,17 @@ rosrun tf tf_echo map base_link
 ## Project Structure
 
 ```
-Topic-study/
+AOOP-Final-Project-Group20/
 ├── shellbot_pkg/                  # Main ROS package (robot kinematics & control)
 │   ├── src/shellbot_pkg/
 │   │   ├── shellbot_kinematic_laws.py   # FK, IK, Jacobian — mathematical core
 │   │   ├── custom_iDynTree.py           # DH forward kinematics, matrix helpers
 │   │   ├── inverse_kinematic_server.py  # CLIK IK node (20 Hz, 36 joints)
 │   │   ├── inverse_kinematic_server_RT.py # HW variant (real robot, not used in sim)
-│   │   ├── trajectory_handler.py        # Gait + mode-switch + yaw PID node
+│   │   ├── trajectory_handler.py        # Gait + mode-switch + heading feedback node
 │   │   ├── gait_handler.py              # Older gait node (not launched, kept for reference)
 │   │   ├── teleop_key.py                # Curses keyboard teleoperation
-│   │   ├── odom_broadcaster.py          # Dead-reckoning odometry
+│   │   ├── odom_broadcaster.py          # Gazebo body odometry
 │   │   ├── dynamixel_driver.py          # Real-hardware servo driver (not used in sim)
 │   │   └── ROS_connector.py             # Utility: single-topic subscriber
 │   ├── models/                    # URDF/Xacro robot description
@@ -624,16 +623,7 @@ Topic-study/
 │   ├── maps/                      # map.pgm + map.yaml (static occupancy grid)
 │   └── rviz/                      # RViz configuration files
 │
-├── scripts/
-│   └── archive/                   # Deprecated scripts (kept for reference)
-│       ├── #trajectory_handler - old.py
-│       ├── #trajectory_handler - pid.py
-│       ├── #trajectory_handler - yaw_bar_feedback.py
-│       ├── inverse_kinematic_server-old.py
-│       └── inverse_kinematic_server-yaw_bar_feedback.py
-│
-├── docs/
-│   └── ARCHITECTURE.md            # Deep-dive: control loops, TF tree, Mermaid diagrams
+├── doc/                           # Baseline observations, bug inventory and references
 │
 ├── Dockerfile                     # Builds shellbot:noetic image (Ubuntu 20.04 + ROS)
 ├── docker/
@@ -648,21 +638,17 @@ Topic-study/
 
 ## Known Limitations
 
-### Navigation: RViz shows motion, Gazebo does not
+### Walking speed
 
-**Root cause:** The navigation stack sends `cmd_vel` → `trajectory_handler` → CLIK → Gazebo joint controllers correctly, but the robot's legs cannot generate enough friction/force against the Gazebo ground plane to propel the chassis. The robot body stays in place while the legs step in place.
-
-**Workaround (for RViz-only verification):** The planned path and robot model pose in RViz are updated correctly by `fake_localization` + dead-reckoning odometry. This is sufficient to verify the path planner logic.
-
-**Fix path (planned):** Tune Gazebo friction coefficients in the URDF, and validate the CLIK convergence speed matches the gait step time.
+A 0.05 m/s forward command for 12 seconds of simulation time produced 0.463 m of net travel on the supplied ground plane. Body displacement depends on support-foot contact. Compare `/odom` with `/gazebo/get_model_state` when changing the gait or ground.
 
 ### Shell mode: no rolling
 
 The robot can close into a sphere (numpad `0`), but no rolling trajectory is implemented. The shell holds a static joint configuration. Rolling control is on the roadmap.
 
-### Odometry drift
+### Hardware odometry
 
-`odom_broadcaster.py` uses `cmd_vel` dead-reckoning only — no IMU, no contact sensors. For long navigation runs, the `map→odom` transform will drift.
+The simulator obtains body pose and body-frame velocity from Gazebo. A physical robot needs its own odometry source.
 
 ### `gait_handler.py` is deprecated
 

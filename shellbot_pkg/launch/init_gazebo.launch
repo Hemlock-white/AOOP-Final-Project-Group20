@@ -29,7 +29,6 @@
     <param name="publish_frequency" type="double" value="30.0" />
   </node>
   
-  <node name="joint_state_publisher" pkg="joint_state_publisher" type="joint_state_publisher" ></node> 
 
   <!-- push robot_description to factory and spawn robot in gazebo -->
   <!-- per far avviare la simulazione da sè, aggiungere l'arg -unpause -->

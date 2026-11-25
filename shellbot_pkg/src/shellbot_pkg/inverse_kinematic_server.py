@@ -33,18 +33,13 @@ x_up_msg.layout.dim = [MultiArrayDimension()]
 x_up_msg.layout.dim[0].stride = 3
 x_centers_msg = Float64MultiArray()                                  # current sphere centres, 6 x [x, y, phi, theta]
 
-# arrays declarations
-x = []                                                               # current feet position
-x_centers = []                                                       # current bottom centers positions
-x_up = []                                                            # current upper coordinates
-x_d = np.array([[None for j in range(4)] for i in range(6)])         # desidered feet positions
-x_d_dot = np.array([[None for j in range(4)] for i in range(6)])     # desidered feet velocities
-
-# initializations
-qk = []                                                              # joint angles at k-th step
-qk_old = []                                                          # joint angles at (k-1)-th step
-q_dot = []                                                           # joint velocities at k-th step
-upper_joint_angles = []
+# The IK and motor controller use bottom legs first, then upper legs.
+joint_names = ([f'q_b_{leg}_{joint}' for leg in range(1, 7) for joint in range(1, 5)]
+               + [f'q_u_{leg}_{joint}' for leg in range(1, 7) for joint in range(1, 3)])
+feedback = None
+x_d = None
+x_d_dot = None
+up_position = None
 qk_offset = np.array([kinematic_laws.theta_1_offset, kinematic_laws.theta_2_offset, kinematic_laws.theta_3_offset, kinematic_laws.theta_4_offset])
 q_u_offset = np.array([kinematic_laws.theta_1u_offset, kinematic_laws.theta_2u_offset])
 delta = kinematic_laws.delta
@@ -59,32 +54,12 @@ clik_index = 0.                                                      # numerical
 # evaluate joint angles for given body and tiptoes position and publish to motors
 def eval_inversion(motor_pub):
 
-    if not x_d.any():
+    if feedback is None or x_d is None or x_d_dot is None or up_position is None:
         return
+    joint_states, x, x_centers = feedback
+    qk, q_dot, upper_joint_angles = [], [], []
 
     try:
-        
-        # add偏移校正邏輯1 直接控制腳->被gpt打槍
-        #for j in range(1, 7):
-        #    x_j = x[3*j-3 : 3*j]  # 當前腳的位置
-        #    target_x_j = x_d[j-1, 0:3]  # 目標位置
-        #
-        #    # 計算偏移量
-        #    offset = target_x_j - x_j
-        #
-        #    # 校正偏移量
-        #    corrected_x_j = x_j + offset * 0.1  # 校正比例可調整
-        #
-        #    # 更新目標位置
-        #    x_d[j-1, 0:3] = corrected_x_j
-        # add end
-
-        # take joints positions from real robot
-        if (motors_number == 31):
-
-            # not used in simulation. Code available in the on-board version of this program
-            pass    
-        
         # ---------------------- CLIK - bottom legs tips ----------------------
         if clik_index == 0:
 
@@ -154,11 +129,6 @@ def eval_inversion(motor_pub):
             # central joint angle inserting
             list_of_desired_angles.insert(0, central_motor_joint_angle)
 
-        # empty positions and velocities vectors
-        qk.clear()
-        upper_joint_angles.clear()
-        q_dot.clear()
-
         servo_positions.data = list_of_desired_angles
         motor_pub.publish(servo_positions)
 
@@ -214,45 +184,15 @@ def update_des_upper_positions(des_upper_msg):
 # joint angles reading from Gazebo and direct kinematics
 def get_simulated_joints(joint_msgs):
 
-    global joint_states
-    global joint_velocities
+    global feedback
 
-    global x            # feet positions vector
-    global x_dot        # feet velocities vector
-
-    joint_states_tuple = joint_msgs.position
-    joint_states = list(joint_states_tuple)
-
-    # bottom legs offset
-    joint_states[2] += kinematic_laws.theta_3_offset
-    joint_states[3] += kinematic_laws.theta_4_offset
-    joint_states[6] += kinematic_laws.theta_3_offset
-    joint_states[7] += kinematic_laws.theta_4_offset
-    joint_states[10] += kinematic_laws.theta_3_offset
-    joint_states[11] += kinematic_laws.theta_4_offset
-    joint_states[14] += kinematic_laws.theta_3_offset
-    joint_states[15] += kinematic_laws.theta_4_offset
-    joint_states[18] += kinematic_laws.theta_3_offset
-    joint_states[19] += kinematic_laws.theta_4_offset
-    joint_states[22] += kinematic_laws.theta_3_offset
-    joint_states[23] += kinematic_laws.theta_4_offset
-
-    # upper legs offset
-    joint_states[24] += kinematic_laws.theta_1u_offset
-    joint_states[25] += kinematic_laws.theta_2u_offset
-    joint_states[26] += kinematic_laws.theta_1u_offset
-    joint_states[27] += kinematic_laws.theta_2u_offset
-    joint_states[28] += kinematic_laws.theta_1u_offset
-    joint_states[29] += kinematic_laws.theta_2u_offset
-    joint_states[30] += kinematic_laws.theta_1u_offset
-    joint_states[31] += kinematic_laws.theta_2u_offset
-    joint_states[32] += kinematic_laws.theta_1u_offset
-    joint_states[33] += kinematic_laws.theta_2u_offset
-    joint_states[34] += kinematic_laws.theta_1u_offset
-    joint_states[35] += kinematic_laws.theta_2u_offset
-
-    joint_velocities_tuple = joint_msgs.velocity
-    joint_velocities = list(joint_velocities_tuple)
+    by_name = dict(zip(joint_msgs.name, joint_msgs.position))
+    if any(name not in by_name for name in joint_names):
+        return
+    joint_states = np.array([by_name[name] for name in joint_names])
+    joint_states[:24].reshape(6, 4)[:, 2:] += qk_offset[2:]
+    joint_states[24:].reshape(6, 2)[:] += q_u_offset
+    x, x_centers = [], []
 
     # current feet positions calculation
     for j in range(1, 7):
@@ -271,6 +211,7 @@ def get_simulated_joints(joint_msgs):
         x_centers[4*j-4 : 4*j-2] = x_center_j[0:2,0]        # x, y
         x_centers[4*j-2 : 4*j] = x_center_j[3:5,0]          # phi, theta
 
+    feedback = joint_states, x, x_centers
     x_centers_msg.data = list(x_centers)
     actual_centers_pub.publish(x_centers_msg)
 

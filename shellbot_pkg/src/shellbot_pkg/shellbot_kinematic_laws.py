@@ -6,6 +6,13 @@ from math import pi, cos, sin, asin
 import numpy as np
 from shellbot_pkg.custom_iDynTree import vectorize
 
+# A supporting foot travels from one end of its stride to the other.
+GAIT_STEP_TIME = 1.0                    # seconds per tripod support phase
+STRIDE_HALF_MM = 30.0
+TURN_HALF_RAD = pi / 20
+MAX_LINEAR_MPS = 2 * STRIDE_HALF_MM / (1000 * GAIT_STEP_TIME)
+MAX_YAW_RAD_S = 2 * TURN_HALF_RAD / GAIT_STEP_TIME
+
 # robot parameters (M indicates parameters modified from first robot design)
 STARTING_Z = 0.                 # [mm]  initial body quote
 l_o0_z = -29.                   # [mm]  h0

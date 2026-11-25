@@ -24,21 +24,10 @@ from tf.transformations import euler_from_quaternion
 DT = .05  # [s]
 
 # ------------- gait values ------------
-# Here is defined maximum distances for one single step:
-# the topic '/cmd_vel' will indicate a percentage of this values, not a real velocity in m/s.
-# The time of a single gait is fixed, the motion velocity is imposed by gait distances.
-GAIT_STEP_TIME = 1  # [s] time interval for a single step
-FW_MAX_DIST = 30.   # [mm] maximum distance of one single gait (forward)
-LAT_MAX_DIST = 30.  # [mm] maximum distance of one single gait (lateral)
-MAX_ROT = pi / 20   # [rad] maximum allowed rotation
+GAIT_STEP_TIME = kinematic_laws.GAIT_STEP_TIME
+FW_MAX_DIST = LAT_MAX_DIST = kinematic_laws.STRIDE_HALF_MM
+MAX_ROT = kinematic_laws.TURN_HALF_RAD
 Z_STEP_RAISE = 30.  # [mm] Z lift for non-resting foot
-UP_MAX_POS = 50.    # [mm] Z lift for non-resting foot (upper legs)
-
-# trajectories velocities
-FW_MAX_VEL = FW_MAX_DIST / GAIT_STEP_TIME
-LAT_MAX_VEL = LAT_MAX_DIST / GAIT_STEP_TIME
-ROT_MAX_VEL = MAX_ROT / GAIT_STEP_TIME
-UP_POS_MAX_VEL = UP_MAX_POS / GAIT_STEP_TIME
 
 is_moving = False
 gait_state = 0.             # rest: 0 | step right: 1 | step left: -1
@@ -116,18 +105,9 @@ theta_3_still = kinematic_laws.theta_3_still
 theta_4_still = kinematic_laws.theta_4_still
 radius = kinematic_laws.radius
 
-#add yaw PID 控制參數（yaw drift 補償）之全域變數
-Kp_yaw = 0.1
-Ki_yaw = 0.05
-Kd_yaw = 0.01
-
-yaw_error_integral = 0.0
-yaw_error_prev = 0.0
-previous_yaw_correction = 0.0  # 用於平滑化 yaw 修正輸出
-desired_yaw = 0.0  # 目標yaw，控制時會根據原地旋轉與直行方向來更新
-current_yaw = 0.0  # Initialize yaw value
-ALPHA = 0.7  # 越接近1越平滑，越接近0越靈敏 ＝>防止輸入太雜訊
-# add end
+current_yaw = 0.
+desired_yaw = 0.
+actual_feet = None
 
 # trajectory constants
 height = -162.3      # robot center - ground distance (in robot frame)
@@ -142,73 +122,24 @@ mode = "hexapod"     # mode initialization
 # boolean value for commands enabling
 # enable_commands = True
 
-# bottom legs desidered positions !!modified: use rot instead of rotation_speed_perc!!
-def next_positions(leg_j, start_position, is_left_step, tau, rot):
+def gait_endpoint(leg, support, forward, lateral, turn):
+    # A stance foot moves opposite to the commanded body translation and yaw.
+    sign = -1 if support else 1
+    angle = (leg - 1) * pi / 3 + sign * MAX_ROT * turn
+    x = dist * cos(angle) - l_23_z * sin(angle) + sign * FW_MAX_DIST * forward
+    y = dist * sin(angle) + l_23_z * cos(angle) + sign * LAT_MAX_DIST * lateral
+    return np.array([x, y, height + x * tan(theta) + y * tan(psi)])
 
-    if is_left_step:
-        resting_legs = [1, 3, 5]
-        moving_legs = [2, 4, 6]
-    else:
-        resting_legs = [2, 4, 6]
-        moving_legs = [1, 3, 5]
 
-    # these feet will be kept to the ground "pushing backward"
-    if leg_j in resting_legs:
+def gait_sample(start, end, swing, phase):
+    delta = end - start
+    position = start + smooth(phase) * delta
+    velocity = smooth_rate(phase) * delta / GAIT_STEP_TIME
+    if swing:
+        position[2] += Z_STEP_RAISE * sin(pi * phase)**2
+        velocity[2] += Z_STEP_RAISE * pi * sin(2 * pi * phase) / GAIT_STEP_TIME
+    return position, velocity
 
-        posx = dist * cos(MAX_ROT*rot + 2*leg_j*pi/6 - pi/3) - l_23_z*sin(MAX_ROT*rot + 2*leg_j*pi/6 - pi/3) - FW_MAX_DIST * forward_speed_perc
-        posy = dist * sin(MAX_ROT*rot + 2*leg_j*pi/6 - pi/3) + l_23_z*cos(MAX_ROT*rot + 2*leg_j*pi/6 - pi/3) - LAT_MAX_DIST * lateral_speed_perc
-        posz = height + posx * tan(theta) + posy * tan(psi)
-
-    # these feet will advance
-    elif leg_j in moving_legs:
-
-        posx = dist * cos(-MAX_ROT*rot + 2*leg_j*pi/6 - pi/3) - l_23_z*sin(-MAX_ROT*rot + 2*leg_j*pi/6 - pi/3) + FW_MAX_DIST * forward_speed_perc
-        posy = dist * sin(-MAX_ROT*rot + 2*leg_j*pi/6 - pi/3) + l_23_z*cos(-MAX_ROT*rot + 2*leg_j*pi/6 - pi/3) + LAT_MAX_DIST * lateral_speed_perc
-        posz = height + Z_STEP_RAISE * sin((tau)*pi) + posx * tan(theta) + posy * tan(psi)
-
-    else:
-
-        raise Exception('left_step: leg_j must be in [1-6]')
-
-    final_position = np.array([posx, posy, posz])                   # filled by this function
-    start_position = np.array(actual_feet[3*leg_j-3 : 3*leg_j])     # filled by actual_feet callback
-
-    # convex combination of initial and final state (position), plus a lift on Z.
-    current_position = start_position[0:2] * (1-tau) + final_position[0:2] * tau
-    current_position = np.append(current_position, posz)
-
-    return current_position
-
-# bottom legs desidered velocities !!modified: use rot instead of rotation_speed_perc!!
-def next_velocities(leg_j, is_left_step, tau, rot):
-
-    if is_left_step:
-        resting_legs = [1, 3, 5]
-        moving_legs = [2, 4, 6]
-    else:
-        resting_legs = [2, 4, 6]
-        moving_legs = [1, 3, 5]
-
-    if leg_j in resting_legs:        # these feet will be kept to the ground "pushing backward"
-
-        posx_dot = dist*MAX_ROT*rot*cos(pi/6 + leg_j*pi/3 + MAX_ROT*rot*tau) - FW_MAX_DIST * forward_speed_perc * tau * (1-tau)
-        posy_dot = dist*MAX_ROT*rot*sin(pi/6 + leg_j*pi/3 + MAX_ROT*rot*tau) - LAT_MAX_DIST * lateral_speed_perc * tau * (1-tau)
-        posz_dot = 0
-
-    elif leg_j in moving_legs:       # these feet will advance
-
-        posx_dot = -dist*MAX_ROT*rot*cos(pi/6 + leg_j*pi/3 - MAX_ROT*rot*tau) + FW_MAX_DIST * forward_speed_perc * tau * (1-tau)
-        posy_dot = -dist*MAX_ROT*rot*sin(pi/6 + leg_j*pi/3 - MAX_ROT*rot*tau) + LAT_MAX_DIST * lateral_speed_perc * tau * (1-tau)
-        posz_dot = Z_STEP_RAISE*pi*cos(pi*tau)
-
-    else:
-
-        raise Exception('left_step: leg_j must be in [1-6]')
-
-    # new final and start velocities
-    final_velocity = np.array([posx_dot, posy_dot, posz_dot])         # filled by this function
-
-    return final_velocity
 
 # upper legs trajectories
 def upper_trajectories(up_quote, up_angle):
@@ -446,30 +377,17 @@ def bottom_opening_tiptoes_velocities(leg_j, is_first_step, tau):
 # callback for /cmd_vel topic listener
 def on_move_update(msg):
 
-    global forward_speed_perc, lateral_speed_perc, rotation_speed_perc, is_moving, desired_yaw, tau
-
-    # if enable_commands == True:
-    forward_speed_perc = msg.linear.x
-    lateral_speed_perc = msg.linear.y
-    rotation_speed_perc = msg.angular.z
-    # if enable_commands == False:
-    #     forward_speed_perc = 0.
-    #     lateral_speed_perc = 0.
-    #     rotation_speed_perc = 0.
-    
-    # add 累積期望 yaw 加上有輸入轉入時的限制（有效）
-    # 若是旋轉指令，就設當下 yaw 為目標
-    if  abs(rotation_speed_perc) > 0.00:
-        desired_yaw = psi  # 記下當下yaw為目標值
-    # add end
-    
-    if (forward_speed_perc != 0) or (lateral_speed_perc != 0) or (rotation_speed_perc != 0):
-        forward_speed_perc = forward_speed_perc * abs(forward_speed_perc) / (abs(forward_speed_perc) + abs(lateral_speed_perc) + abs(rotation_speed_perc))
-        lateral_speed_perc = lateral_speed_perc * abs(lateral_speed_perc) / (abs(forward_speed_perc) + abs(lateral_speed_perc) + abs(rotation_speed_perc))
-        rotation_speed_perc = rotation_speed_perc * abs(rotation_speed_perc) / (abs(forward_speed_perc) + abs(lateral_speed_perc) + abs(rotation_speed_perc))
-
-    # flag for distinguishing moving or still robot
-    is_moving = (forward_speed_perc != 0) or (lateral_speed_perc != 0) or (rotation_speed_perc != 0) or (tau != 0)
+    global forward_speed_perc, lateral_speed_perc, rotation_speed_perc, is_moving
+    # The URDF mounts leg 1 at +60 degrees in base_link. Its analytic IK
+    # describes this leg at zero degrees. Rotate the body command into IK axes.
+    vx = msg.linear.x / kinematic_laws.MAX_LINEAR_MPS
+    vy = msg.linear.y / kinematic_laws.MAX_LINEAR_MPS
+    wz = msg.angular.z / kinematic_laws.MAX_YAW_RAD_S
+    scale = max(1., np.hypot(vx, vy) + abs(wz))
+    forward_speed_perc = (cos(pi/3) * vx + sin(pi/3) * vy) / scale
+    lateral_speed_perc = (-sin(pi/3) * vx + cos(pi/3) * vy) / scale
+    rotation_speed_perc = wz / scale
+    is_moving = bool(vx or vy or wz)
 
 
 # callback for /mode topic listener
@@ -572,7 +490,6 @@ if __name__ == "__main__":
     clik_index_pub = rospy.Publisher('clik_index', Float64, queue_size = 1)
 
     # initializations
-    start_position = np.zeros(6 * 3).reshape(6, 3)      # lower legs joint positions
     start_velocity = np.zeros(6 * 3).reshape(6, 3)      # lower legs joint velocities
     tau = 0.                                            # normalized time interval [0, .. , 1]
     q1 = 0                                              # central gear motor position
@@ -610,7 +527,7 @@ if __name__ == "__main__":
             if mode == "hexapod":
 
                 # rest condition
-                if not is_moving and tau == 0.:
+                if gait_state == 0 and (not is_moving or actual_feet is None):
 
                     for leg_j in range(1, 7):
 
@@ -625,54 +542,32 @@ if __name__ == "__main__":
                     gait_state = 0
 
                 # general moving in hexapod mode
-                elif is_moving:
-
-                    tau += real_dt / GAIT_STEP_TIME     # current time in normalized time interval
-
-                    # first step
-                    if gait_state == 0:
-
-                        gait_state = 1          # right step
-                        tau = 0.                # re-initialization normalized step time
-                        n = 0                   # step number
-
-                    # further steps
-                    if tau >= 1.:   # time exceedes normalized interval --> switch from left to right step and vice-versa
-                        
-                        gait_state *= -1        # invert resting foot
-                        tau = 0.                # re-initialization normalized step time
-                        n = 0
-                    
-                #add yaw對 rot的修正
-                        # PID 控制器：yaw drift 修正（單位為 rad/s）
-                    yaw_error = desired_yaw - current_yaw
-                    yaw_error = (yaw_error + np.pi) % (2 * np.pi) - np.pi
-                    
-                    yaw_error_integral += yaw_error * real_dt
-                    yaw_derivative = (yaw_error - yaw_error_prev) / real_dt
-                    yaw_derivative = enforceLimits(yaw_derivative, 1.0)# 限制 yaw' 變化速度在 ±1 rad/s
-                    yaw_error_prev = yaw_error
-
-                        # PID output 是角速度（rad/s）
-                    yaw_correction_vel = Kp_yaw * yaw_error + Ki_yaw * yaw_error_integral + Kd_yaw * yaw_derivative
-                    yaw_correction_vel = ALPHA * yaw_correction_vel + (1 - ALPHA) * previous_yaw_correction
-                    previous_yaw_correction = yaw_correction_vel
-
-                        # 換算成百分比：相對於最大旋轉速度 #試加負號->nice
-                    yaw_correction_perc = -yaw_correction_vel / ROT_MAX_VEL
-
-                    if rotation_speed_perc == 0:
-                        rot = enforceLimits(rotation_speed_perc + yaw_correction_perc, 0.1) # 當沒有旋轉指令時，最小補償速度為 0.1
-                    else:
-                        rot = enforceLimits(rotation_speed_perc + yaw_correction_perc, 1.0)# 補進原本的rot中（限制在[-1, 1]）
-                    rospy.loginfo(f"[PID] yaw: {psi:.2f}, desired: {desired_yaw:.2f}, error: {yaw_error:.2f}, corr: {yaw_correction_vel:.2f} rad/s, perc: {yaw_correction_perc:.2f}")
-                # add end
-
-                    # BOTTOM LEGS # -- compute next time-step position of feet
-                    for leg_j in range(1, 7):
-
-                        des_feet_position[leg_j-1,0:3] = next_positions(leg_j, start_position[leg_j-1], gait_state == 1, tau, rot)
-                        des_feet_velocity[leg_j-1,0:3] = next_velocities(leg_j, gait_state == 1, tau, rot)
+                else:
+                    if tau == 0.:
+                        if gait_state == 0:
+                            gait_state = 1
+                            desired_yaw = current_yaw
+                        start_position = np.array(actual_feet).reshape(6, 3)
+                        if rotation_speed_perc:
+                            desired_yaw = current_yaw
+                            turn = rotation_speed_perc
+                        else:
+                            error = (desired_yaw - current_yaw + pi) % (2*pi) - pi
+                            turn = np.clip(error / kinematic_laws.MAX_YAW_RAD_S, -0.4, 0.4)
+                        endpoints = [
+                            gait_endpoint(leg, (leg % 2 == 1) == (gait_state == 1),
+                                          forward_speed_perc, lateral_speed_perc, turn)
+                            for leg in range(1, 7)
+                        ]
+                    tau = min(1., tau + max(0., real_dt) / GAIT_STEP_TIME)
+                    for i in range(6):
+                        swing = (i % 2 == 1) == (gait_state == 1)
+                        position, velocity = gait_sample(start_position[i], endpoints[i], swing, tau)
+                        des_feet_position[i, :3] = position
+                        des_feet_velocity[i, :3] = velocity
+                    if tau >= 1.:
+                        gait_state = -gait_state if is_moving else 0
+                        tau = 0.
 
                 des_feet_msg.data = kinematic_laws.flatten(des_feet_position)
                 des_feet_vel_msg.data = kinematic_laws.flatten(des_feet_velocity)

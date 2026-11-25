@@ -279,7 +279,11 @@ def main(screen):
                 pose.theta = enforceLimits(pose.theta + poseMoves[key][4], max_theta)
                 pose.psi = enforceLimits(pose.psi + poseMoves[key][5], max_psi)
 
-            dir_pub.publish(direction)
+            command = Twist()
+            command.linear.x = direction.linear.x * kinematic_laws.MAX_LINEAR_MPS
+            command.linear.y = direction.linear.y * kinematic_laws.MAX_LINEAR_MPS
+            command.angular.z = direction.angular.z * kinematic_laws.MAX_YAW_RAD_S
+            dir_pub.publish(command)
             pose_pub.publish(pose)
             mode_pub.publish(mode)
             upper_pub.publish(upper_coordinates_msg)

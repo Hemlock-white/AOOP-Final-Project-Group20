@@ -81,7 +81,9 @@ RUN mkdir -p ${CATKIN_WS}/src
 WORKDIR ${CATKIN_WS}/src
 
 # ── Python 套件（ROS 系統 Python 3.8）───────────────────────────────────────
-RUN pip3 install --no-cache-dir \
+# ROS nodes and catkin use Ubuntu's Python. Keep conda available for training.
+ENV PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/opt/miniconda/bin"
+RUN /usr/bin/python3 -m pip install --no-cache-dir \
     numpy==1.24.4 \
     scipy==1.10.1 \
     transforms3d \

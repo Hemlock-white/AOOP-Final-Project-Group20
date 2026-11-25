@@ -9,7 +9,7 @@ source /opt/ros/noetic/setup.bash
 if [ -d "/catkin_ws/src/shellbot_pkg" ]; then
     echo "[entrypoint] Found shellbot_pkg, building catkin workspace..."
     cd /catkin_ws
-    catkin_make -DCMAKE_BUILD_TYPE=Release 2>&1 | tail -20
+    catkin_make -DPYTHON_EXECUTABLE=/usr/bin/python3 -DCMAKE_BUILD_TYPE=Release 2>&1 | tail -20
     source /catkin_ws/devel/setup.bash
     echo "[entrypoint] Build complete."
 else

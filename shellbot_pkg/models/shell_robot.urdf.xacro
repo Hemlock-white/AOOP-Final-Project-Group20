@@ -32,6 +32,13 @@
 
   <!-- Gazebo plugin for ROS Control -->
   <gazebo>
+    <plugin name="shellbot_ground_truth" filename="libgazebo_ros_p3d.so">
+      <bodyName>base_link</bodyName>
+      <topicName>/base_pose_ground_truth</topicName>
+      <frameName>world</frameName>
+      <localTwist>true</localTwist>
+      <updateRate>30</updateRate>
+    </plugin>
     <plugin name="gazebo_ros_control" filename="libgazebo_ros_control.so">
       <robotNamespace>/</robotNamespace>
       <legacyModeNS>true</legacyModeNS>

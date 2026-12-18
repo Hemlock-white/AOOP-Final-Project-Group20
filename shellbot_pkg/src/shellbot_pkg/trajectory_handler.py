@@ -923,6 +923,12 @@ if __name__ == "__main__":
             # ------------------------------ shell mode ------------------------------
             elif mode == "shell":
 
+                # TODO(adv rolling): replace the still pose below with
+                #   targets, velocities, roll_phase = shell_roll.roll_step(
+                #       forward_speed_perc, shell_state_roll_angle, roll_phase)
+                # and keep clik_index = 1 (shell-centre CLIK).
+                # shell_state_* comes from a new /shell_state subscriber (imu_monitor.py).
+
                 # shell still positions
                 for leg_j in range(6):
                     des_feet_position[leg_j, :] = closed_center(leg_j)

@@ -1,0 +1,28 @@
+<launch>
+  <!--
+    Full autonomous pipeline (Advanced, work package A).
+    Same robot as simulation.launch, plus:
+      * sensors.urdf.xacro (via shell_robot.urdf.xacro)  -> /scan, /imu
+      * imu_monitor.py   /imu -> /shell_state
+      * mode_manager.py  /cmd_vel_nav + /desired_mode -> /cmd_vel + /mode
+      * move_base output remapped cmd_vel -> cmd_vel_nav
+      * costmap obstacle source = /scan (costmap_scan_params.yaml)
+
+    TODO while vibe coding:
+      1. copy the body of simulation.launch here (or include pieces of it)
+      2. include nav.launch with the remap and the extra costmap file
+      3. start the two new nodes below
+    Run:  roslaunch shellbot_pkg autonomous.launch world:=...
+  -->
+  <arg name="world" default="$(find shellbot_pkg)/worlds/new_world.world"/>
+
+  <!-- TODO: robot + Gazebo + controllers (from simulation.launch) -->
+
+  <!-- TODO: navigation with remap
+  <remap from="cmd_vel" to="cmd_vel_nav"/>  inside the move_base group -->
+
+  <!-- new nodes (enable when implemented)
+  <node name="imu_monitor"  pkg="shellbot_pkg" type="imu_monitor.py"  output="screen"/>
+  <node name="mode_manager" pkg="shellbot_pkg" type="mode_manager.py" output="screen"/>
+  -->
+</launch>

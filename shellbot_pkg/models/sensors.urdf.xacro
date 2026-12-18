@@ -1,0 +1,45 @@
+<?xml version="1.0"?>
+<!--
+  Simulated sensors for ShellBot: 2D LiDAR + IMU.
+
+  Included by shell_robot.urdf.xacro (TODO: add the include line there
+  once the blocks below are filled in, so the current robot keeps working).
+
+  Data flow
+    lidar_link  - libgazebo_ros_laser.so      -> /scan  (sensor_msgs/LaserScan)
+                  -> nav_pkg costmap obstacle layer (costmap_scan_params.yaml)
+    imu_link    - libgazebo_ros_imu_sensor.so -> /imu   (sensor_msgs/Imu)
+                  -> imu_monitor.py -> /shell_state
+
+  Decide while vibe coding
+    * Which link do they hang on? base_link keeps its yaw in shell mode?
+      Check in Gazebo whether base_link tumbles when the sphere rolls.
+      If it does: LiDAR is ignored in ROLL (mode_manager), and a second
+      IMU on a shell link measures the roll.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ===================== LiDAR ===================== -->
+  <xacro:property name="lidar_z"       value="0.20"/>  <!-- [m] above base_link -->
+  <xacro:property name="lidar_rate"    value="10"/>    <!-- [Hz] -->
+  <xacro:property name="lidar_samples" value="360"/>   <!-- 1 deg resolution -->
+  <xacro:property name="lidar_min"     value="0.10"/>  <!-- [m] -->
+  <xacro:property name="lidar_max"     value="5.0"/>   <!-- [m] -->
+
+  <!-- TODO: <link name="lidar_link"> + fixed <joint> to base_link at lidar_z -->
+  <!-- TODO: <gazebo reference="lidar_link"><sensor type="ray"> ...
+             <plugin filename="libgazebo_ros_laser.so">
+               <topicName>/scan</topicName><frameName>lidar_link</frameName>
+             </plugin></sensor></gazebo> -->
+
+  <!-- ====================== IMU ====================== -->
+  <xacro:property name="imu_rate"  value="100"/>    <!-- [Hz] -->
+  <xacro:property name="imu_noise" value="0.005"/>  <!-- gaussian std -->
+
+  <!-- TODO: <link name="imu_link"> + fixed <joint> -->
+  <!-- TODO: <gazebo reference="imu_link"><sensor type="imu"> ...
+             <plugin filename="libgazebo_ros_imu_sensor.so">
+               <topicName>/imu</topicName><frameName>imu_link</frameName>
+             </plugin></sensor></gazebo> -->
+
+</robot>

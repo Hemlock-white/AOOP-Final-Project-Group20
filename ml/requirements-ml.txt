@@ -1,0 +1,5 @@
+numpy
+matplotlib
+pyyaml
+pytest
+torch   # stage 2 only; CPU build is enough

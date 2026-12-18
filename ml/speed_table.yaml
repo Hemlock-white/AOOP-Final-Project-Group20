@@ -1,0 +1,20 @@
+# Speeds [m/s] per (mode, terrain) and morph times [s].
+# 0.0 = cannot enter. Filled by shellbot_pkg/.../measure_speed.py.
+# Values marked "assumed" are placeholders until Gazebo measurements exist.
+cell_size: 0.25            # [m] one grid cell
+morph_time:
+  to_shell: 10.0           # assumed
+  to_hexapod: 10.0         # assumed
+speed:
+  hexapod:
+    smooth: 0.039          # measured: 46.3 cm in 12 s at 0.05 m/s command
+    slippery: 0.035        # assumed
+    draggy: 0.035          # assumed
+    bumpy: 0.027           # assumed (0.7 x smooth)
+    obstacle: 0.0
+  shell:
+    smooth: 0.156          # assumed (4 x hexapod)
+    slippery: 0.10         # assumed
+    draggy: 0.06           # assumed
+    bumpy: 0.0
+    obstacle: 0.0

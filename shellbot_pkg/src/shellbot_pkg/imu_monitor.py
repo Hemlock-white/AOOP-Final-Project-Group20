@@ -76,12 +76,13 @@ def contact_leg_from_gravity(quat):
 
     Gravity in the body frame is R^T @ [0, 0, -1]. On the side its direction
     in the body x-y plane points at the lowest sector; the leg whose closed
-    shell heading (closed_center phi = -72 deg + leg * 60 deg in the IK frame,
-    rotated into base_link) is nearest to it is the contact leg. Returns None
-    while the robot stands upright (tilt below pi/4). Not used yet: the
-    open-loop gait counts the contact leg instead.
+    shell heading (kinematic_laws.shell_heading(leg) + IK_TO_BASE in base_link)
+    is nearest to it is the contact leg. Returns None while the robot stands
+    upright (tilt below pi/4). Not used yet: the open-loop gait in
+    trajectory_handler counts the contact leg; this replaces the count once
+    the open-loop version has been tested (with / without IMU comparison).
     """
-    raise NotImplementedError("shell rolling gait, IMU version: after step 5")
+    raise NotImplementedError("shell rolling gait, IMU version: after the open-loop tests")
 
 
 class ImuMonitor:

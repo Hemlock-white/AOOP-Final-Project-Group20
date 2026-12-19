@@ -20,10 +20,10 @@ Graph position
 States
     WALK -> (target shell)   -> ALIGNING -> STOPPING -> MORPHING -> ROLL
     ROLL -> (target hexapod) -> STOPPING -> MORPHING -> WALK
-    ALIGNING: the hexapod turns in place until body +x points along the path
-              ahead. The shell gait (Xu et al., ICIA 2018) only rolls straight,
-              along the body x axis it had when it closed, so the heading is
-              chosen before closing.
+    ALIGNING: the hexapod turns in place until its rolling direction points
+              along the path ahead. The shell gait (Xu et al., ICIA 2018) only
+              rolls straight, along base_link yaw kinematic_laws.roll_heading()
+              of the moment it closed, so the heading is chosen before closing.
     STOPPING: zero velocity for STOP_TIME s and until the robot is still.
     MORPHING: zero velocity until trajectory_handler reports the new mode,
               then until the robot is still or MORPH_GRACE s more (on slippery
@@ -32,7 +32,8 @@ States
               When leaving ROLL, trajectory_handler first stands the sphere
               up again (phase "right") and only then opens.
     ROLL:     /cmd_vel linear.x = +ROLL_CMD. trajectory_handler only uses its
-              sign: roll along body +x, one sector per gait step.
+              sign: tip onto the side once, then roll forward one sector per
+              gait step.
 
 "Still" with and without the IMU (~use_imu)
     true : imu_monitor's settled flag (tilt and rolling rate small).
@@ -58,6 +59,10 @@ from move_base_msgs.msg import MoveBaseActionResult
 from nav_msgs.msg import Path
 from std_msgs.msg import Float64MultiArray, String
 from tf.transformations import euler_from_quaternion
+try:
+    import shellbot_kinematic_laws as kinematic_laws
+except ImportError:
+    from shellbot_pkg import shellbot_kinematic_laws as kinematic_laws
 
 STOP_TIME = 1.0        # [s] zero velocity before asking for a morph
 MORPH_TIMEOUT = 120.0  # [s] closing takes ~20 s; leaving ROLL adds "right" before opening
@@ -216,11 +221,12 @@ class ModeManager:
 
         elif self.state == 'ALIGNING':
             heading = self.path_heading(pose)
-            error = 0.0 if heading is None else angle_diff(heading, pose[2])
+            offset = kinematic_laws.roll_heading()          # rolling direction in base_link
+            error = 0.0 if heading is None else angle_diff(heading - offset, pose[2])
             if abs(error) < ALIGN_TOL or elapsed > ALIGN_TIMEOUT or self.target != 'shell':
                 if elapsed > ALIGN_TIMEOUT:
                     rospy.logwarn('mode_manager: closing with heading error %.2f rad', error)
-                self.roll_heading = None if pose is None else pose[2] + error
+                self.roll_heading = None if pose is None else pose[2] + error + offset
                 self.go('STOPPING' if self.target == 'shell' else 'WALK')
             else:
                 cmd.angular.z = ALIGN_GAIN * error

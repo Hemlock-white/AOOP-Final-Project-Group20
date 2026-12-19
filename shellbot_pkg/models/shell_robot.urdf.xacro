@@ -10,6 +10,8 @@
   <xacro:include filename="$(find shellbot_pkg)/models/shell_robot_bottom_leg.urdf.xacro"/>
   <xacro:include filename="$(find shellbot_pkg)/models/shell_robot_upper_leg.urdf.xacro"/>
   <xacro:include filename="$(find shellbot_pkg)/models/variables.urdf.xacro"/>
+  <!-- Advanced (work package A): simulated LiDAR + IMU -->
+  <xacro:include filename="$(find shellbot_pkg)/models/sensors.urdf.xacro"/>
 
   <!-- bottom legs definitions - index: leg_B -->
   <xacro:bottom_leg leg_num_B="1"/>

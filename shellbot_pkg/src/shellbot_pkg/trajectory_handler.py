@@ -483,6 +483,7 @@ if __name__ == "__main__":
     rospy.Subscriber('/gazebo/model_states', ModelStates, model_pose_callback)
     #add end
 
+    mode_state_pub = rospy.Publisher('mode_state', String, queue_size = 1, latch = True)   # current mode, for mode_manager
     des_feet_pub = rospy.Publisher('des_feet_position', Float64MultiArray, queue_size = 1)
     des_feet_vel_pub = rospy.Publisher('des_feet_velocity', Float64MultiArray, queue_size = 1)
     des_upper_pos_pub = rospy.Publisher('des_upper_positions', Float64MultiArray, queue_size = 1)
@@ -503,6 +504,7 @@ if __name__ == "__main__":
     current_up_quote = 0
     current_up_angle = 0
     clik_index = 0                                      # value for choosing correct clik inversion to be performed: 0 --> bottom tips | 1 --> bottom centers
+    published_mode = None                               # last mode sent on /mode_state
 
     # motion range upper legs
     z_up = h1 - r2*cos(epsilon) - xsup*cos(delta+epsilon) - ysup*sin(delta+epsilon) + sqrt(ls1**2 - ((d1+2*ysup*cos(delta+epsilon)-2*r2*sin(epsilon)-2*xsup*sin(delta+epsilon))**2)/4)
@@ -522,6 +524,10 @@ if __name__ == "__main__":
             prev_t = actual_t                                                        # previous time refreshing
             actual_t = rospy.Time.now()                                              # current time refreshing
             real_dt = (actual_t - prev_t).secs + (actual_t - prev_t).nsecs * 1.0e-9  # [s] - time elapsed in current step
+
+            if mode != published_mode:                                               # tell the rest of the graph when the mode changes
+                mode_state_pub.publish(String(data=mode))
+                published_mode = mode
             
             # ------------------------------ hexapod mode ------------------------------
             if mode == "hexapod":
@@ -923,13 +929,7 @@ if __name__ == "__main__":
             # ------------------------------ shell mode ------------------------------
             elif mode == "shell":
 
-                # TODO(adv rolling): replace the still pose below with
-                #   targets, velocities, roll_phase = shell_roll.roll_step(
-                #       forward_speed_perc, shell_state_roll_angle, roll_phase)
-                # and keep clik_index = 1 (shell-centre CLIK).
-                # shell_state_* comes from a new /shell_state subscriber (imu_monitor.py).
-
-                # shell still positions
+                # shell still positions (rolling: see the gait plan)
                 for leg_j in range(6):
                     des_feet_position[leg_j, :] = closed_center(leg_j)
                     des_feet_velocity[leg_j, :] = 0

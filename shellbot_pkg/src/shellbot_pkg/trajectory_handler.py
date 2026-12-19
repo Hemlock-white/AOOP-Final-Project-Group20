@@ -118,6 +118,8 @@ actual_centers = None              # 6 x [x, y, phi, theta] of the sphere centre
 
 # modes: hexapod, shell, to_hexapod, to_shell
 mode = "hexapod"     # mode initialization
+shell_phase = "hold" # inside mode "shell": hold | tip | roll | right   (see the rolling gait section)
+roll_direction = 0   # inside mode "shell": +1 / -1 = roll along body +x / -x, 0 = stop (from /cmd_vel)
 
 # boolean value for commands enabling
 # enable_commands = True
@@ -267,6 +269,129 @@ def shell_center_velocity(start, goal, s, ds_dt):
     return vel * ds_dt
 
 
+# ------------- shell rolling gait -------------
+#
+# Source: W. Xu, S. Wang, J. Fu, P. Kang, "A Morphing Mobile Robot with
+# Six-legged and Spherical Movement Modes", ICIA 2018, sections IV.A.3 and
+# Fig. 10-12 (called [1] below). Kinematics, closure conditions and the
+# shell-centre CLIK are the ones of Zuccaro, Mazzolini, Martelli, "Progetto
+# esapode sferico" ([2]), already used by the closing / opening code above.
+#
+# What [1] does
+#   * The sphere rolls in the plane of the six legs (the equator), like a
+#     wheel: the polar axis (body z) is horizontal. One leg sector touches
+#     the ground at a time.
+#   * The rolling is driven by gravity. The leg in contact swings out, the
+#     mass centre moves past the contact point (Fig. 11, P1 -> P2), and the
+#     gravity torque  tau_G = m g CC' + sum m_i g r_x  (eq. 22) tips the
+#     sphere onto the next leg. Leg 1 on ground -> leg 1 swing -> leg 6 on
+#     ground -> leg 6 swing -> ... (Fig. 12).
+#   * The mass centre of the six legs comes from the leg angles (eq. 13-21);
+#     here it comes from f_center() of the real legs
+#     (kinematic_laws.ring_mass_center / gravity_torque).
+#   * [1] rolls straight, in one plane; steering is listed as future work.
+#
+# What [1] does not say, so we add it (marked "not in [1]" below)
+#   * How the closed robot gets from standing on its bottom onto its side
+#     (phase "tip"), and back upright before it opens (phase "right").
+#     In Gazebo the closed robot stands on a flat face and does not tip by
+#     itself.
+#   * Which joints make the "swing" on this robot. Here the lower shell of
+#     the contact leg moves in centre mode (clik_index = 1), with the same
+#     smooth()/shell_center_pose() tools as the closing sequence; the upper
+#     shells stay closed. Gazebo showed that a shell pushed radially out of
+#     the closed pose did not move out (it moved ~20 mm in), so the reachable
+#     swing must be checked first.
+#
+# Phases inside mode "shell" (global shell_phase)
+#   hold   closed and upright, all shells at closed_center()      (as before)
+#   tip    roll_direction != 0 and still upright: lie down on the side so
+#          that the rolling direction is body +-x                (not in [1])
+#   roll   one ROLL_STEP per sector: swing the contact shell, wait for the
+#          sphere to tip onto the next sector, bring the shell back
+#   right  /mode "hexapod" requested while on the side: stand up again,
+#          then mode -> "to_hexapod"                              (not in [1])
+#
+# Open loop vs IMU
+#   Without the IMU the contact leg is counted: start sector from the tip,
+#   then +-1 per step. With the IMU (later) the contact leg is read from the
+#   gravity direction in the body frame (imu_monitor.contact_leg_from_gravity).
+#   Both versions use the functions below; only where contact_leg comes from
+#   changes.
+
+SECTOR = pi / 3          # [rad] angle between two leg sectors around the polar axis
+TIP_TIME = None          # [s]   tip onto the side          - TODO(step 5)
+PUSH_TIME = None         # [s]   contact shell swings out   - TODO(step 5)
+RETURN_TIME = None       # [s]   shell back to closed       - TODO(step 5)
+ROLL_SETTLE_TIME = None  # [s]   wait for the tip-over      - TODO(step 5)
+ROLL_STEP = None         # [s]   PUSH_TIME + ROLL_SETTLE_TIME + RETURN_TIME
+PUSH_RADIAL = None       # [mm]  outward part of the swing  - TODO(step 5), from gravity_torque()
+PUSH_TANGENT = None      # [rad] backward (against the roll) part of the swing - TODO(step 5)
+
+
+def next_contact_leg(leg_j, direction):
+    """Leg (0-based) whose sector touches the ground after one step.
+
+    Rolling towards +x (direction +1) the sectors come in decreasing order,
+    as in Fig. 12 of [1] (leg 1 -> leg 6 -> leg 5 ...); towards -x in
+    increasing order. Indices wrap around modulo 6.
+    """
+    raise NotImplementedError("shell rolling gait: step 5")
+
+
+def roll_push_goal(leg_j, direction):
+    """Shell-centre pose [x, y, phi, theta] of the contact shell at full swing.
+
+    Starts from closed_center(leg_j) and moves the shell centre PUSH_RADIAL
+    outward along its heading phi plus PUSH_TANGENT backward around the polar
+    axis, so the contact point moves behind the mass centre (P1 -> P2 in
+    Fig. 11 of [1]). The size is chosen so that
+    kinematic_laws.gravity_torque() is positive with a margin.
+    """
+    raise NotImplementedError("shell rolling gait: step 5")
+
+
+def roll_step_targets(contact_leg, direction, t):
+    """Desired shell centres and velocities at time t inside one roll step.
+
+    Returns (targets, velocities, done): two 6 x 4 arrays for
+    des_feet_position / des_feet_velocity (centre mode, clik_index = 1) and
+    True once t >= ROLL_STEP.
+      0 .. PUSH_TIME                     contact shell: closed -> roll_push_goal
+      .. + ROLL_SETTLE_TIME              hold the swing, gravity tips the sphere
+      .. + RETURN_TIME                   shell back to closed_center
+    The moving shell uses smooth() and shell_center_pose() /
+    shell_center_velocity(), so position and velocity are continuous at the
+    phase borders; every other shell stays at closed_center() with zero
+    velocity.
+    """
+    raise NotImplementedError("shell rolling gait: step 5")
+
+
+def tip_targets(direction, t):
+    """Not in [1]. Shell targets that lay the closed sphere on its side.
+
+    Afterwards the polar axis lies along body y, so rolling moves along body
+    +-x (the heading mode_manager turned the hexapod to before closing).
+    Returns (targets, velocities, done, contact_leg); contact_leg is the leg
+    whose sector ends on the ground, the start of the open-loop count.
+    Method to decide in step 5, with the measured flat-face size in mind
+    (half-width ~3-7 cm): push with the lower shells on one side, like a
+    kickstand, while the others stay closed.
+    """
+    raise NotImplementedError("shell rolling gait: step 5")
+
+
+def right_targets(contact_leg, t):
+    """Not in [1]. Shell targets that stand the sphere upright again.
+
+    Needed before "to_hexapod": the opening sequence starts from a sphere
+    standing on its bottom. Mirror of tip_targets(). Returns
+    (targets, velocities, done).
+    """
+    raise NotImplementedError("shell rolling gait: step 5")
+
+
 # bottom legs trajectories for making robot open
 def bottom_opening_tiptoes(leg_j, is_first_step, tau, q1, q1_radial):
 
@@ -377,7 +502,7 @@ def bottom_opening_tiptoes_velocities(leg_j, is_first_step, tau):
 # callback for /cmd_vel topic listener
 def on_move_update(msg):
 
-    global forward_speed_perc, lateral_speed_perc, rotation_speed_perc, is_moving
+    global forward_speed_perc, lateral_speed_perc, rotation_speed_perc, is_moving, roll_direction
     # The URDF mounts leg 1 at +60 degrees in base_link. Its analytic IK
     # describes this leg at zero degrees. Rotate the body command into IK axes.
     vx = msg.linear.x / kinematic_laws.MAX_LINEAR_MPS
@@ -388,6 +513,7 @@ def on_move_update(msg):
     lateral_speed_perc = (-sin(pi/3) * vx + cos(pi/3) * vy) / scale
     rotation_speed_perc = wz / scale
     is_moving = bool(vx or vy or wz)
+    roll_direction = int(np.sign(msg.linear.x))   # shell mode only uses the sign of the forward speed
 
 
 # callback for /mode topic listener
@@ -401,6 +527,7 @@ def mode_update(mode_msg):
         time.sleep(3)    # time given in order the robot to stop his movements, if any
         mode = "to_shell"
     elif mode == "shell" and mode_received == "hexapod":
+        # TODO(step 5): if shell_phase != "hold", go through phase "right" first
         print("3...2...1...")
         time.sleep(3)    # time given in order the robot to stop his movements, if any
         mode = "to_hexapod"
@@ -505,6 +632,8 @@ if __name__ == "__main__":
     current_up_angle = 0
     clik_index = 0                                      # value for choosing correct clik inversion to be performed: 0 --> bottom tips | 1 --> bottom centers
     published_mode = None                               # last mode sent on /mode_state
+    roll_t = 0.                                         # [s] time inside the current tip / roll step / right phase
+    contact_leg = None                                  # 0-based leg whose sector touches the ground (on the side)
 
     # motion range upper legs
     z_up = h1 - r2*cos(epsilon) - xsup*cos(delta+epsilon) - ysup*sin(delta+epsilon) + sqrt(ls1**2 - ((d1+2*ysup*cos(delta+epsilon)-2*r2*sin(epsilon)-2*xsup*sin(delta+epsilon))**2)/4)
@@ -929,7 +1058,15 @@ if __name__ == "__main__":
             # ------------------------------ shell mode ------------------------------
             elif mode == "shell":
 
-                # shell still positions (rolling: see the gait plan)
+                # TODO(step 5): dispatch on shell_phase (clik_index stays 1 in every phase)
+                #   hold : roll_direction != 0              -> tip   (tip_targets, sets contact_leg)
+                #   tip  : done                             -> roll
+                #   roll : roll_step_targets(contact_leg, roll_direction, roll_t);
+                #          done -> contact_leg = next_contact_leg(...), roll_t = 0;
+                #          roll_direction == 0 at a step border -> stay on the side, shells closed
+                #   right: requested by /mode "hexapod"; done -> mode = "to_hexapod"
+                # Until then: hold the closed pose (phase "hold").
+                roll_t = 0.
                 for leg_j in range(6):
                     des_feet_position[leg_j, :] = closed_center(leg_j)
                     des_feet_velocity[leg_j, :] = 0

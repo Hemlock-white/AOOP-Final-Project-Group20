@@ -29,6 +29,13 @@ The maths (no tf needed)
     q = IMU orientation (body -> world).  R = rotation matrix of q.
     body z in world = third column of R  -> tilt = acos(R[2][2])
     omega_world = R @ omega_body         -> roll_rate = |omega_world[x, y]|
+
+Rolling on the side (shell gait, see trajectory_handler)
+    The rolling sphere lies on its side, so its tilt is about pi/2 and
+    `settled` (which needs a small tilt) stays 0 while it lies there. That is
+    fine for mode_manager, which only asks for `settled` when the robot
+    stands (before a morph, and after "right" + opening). For the IMU version
+    of the gait, contact_leg_from_gravity() tells which leg touches the ground.
 """
 
 from collections import deque
@@ -62,6 +69,19 @@ def tilt_and_horizontal_omega(quat, omega_body):
     tilt = acos(max(-1.0, min(1.0, R[2, 2])))
     omega_world = R @ np.asarray(omega_body, dtype=float)
     return tilt, omega_world[:2]
+
+
+def contact_leg_from_gravity(quat):
+    """0-based leg whose sector touches the ground, for the IMU version of the gait.
+
+    Gravity in the body frame is R^T @ [0, 0, -1]. On the side its direction
+    in the body x-y plane points at the lowest sector; the leg whose closed
+    shell heading (closed_center phi = -72 deg + leg * 60 deg in the IK frame,
+    rotated into base_link) is nearest to it is the contact leg. Returns None
+    while the robot stands upright (tilt below pi/4). Not used yet: the
+    open-loop gait counts the contact leg instead.
+    """
+    raise NotImplementedError("shell rolling gait, IMU version: after step 5")
 
 
 class ImuMonitor:

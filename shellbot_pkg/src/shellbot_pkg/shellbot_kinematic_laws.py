@@ -180,6 +180,41 @@ def up_inversion(quote, angle):
 
     return np.array([theta_1, theta_2])
 
+# ---- rolling model: Xu et al., ICIA 2018, section IV.A.3, eq. (13)-(22) ----
+# [1] reduces the closed robot to six equal legs on the equator and writes the
+# mass centre as a function of the leg angles. Here the same quantities come
+# from the real legs: f_center() gives each lower shell's pose in the body
+# frame, and the link masses come from the URDF (shell_robot_*.urdf.xacro).
+# Used by trajectory_handler's rolling gait to size the swing of the contact
+# shell. Rolling plane = the robot's equatorial plane (body x-y); the sphere
+# lies on its side, so gravity acts inside that plane.
+
+def ring_mass_center(joint_angles, contact_leg):
+    """Mass centre of the robot in the rolling plane, in [mm].
+
+    joint_angles: 6 x 4 lower-leg angles [q1, q2, q3, q4]; upper shells closed.
+    contact_leg: 0-based leg whose sector touches the ground.
+    Returns (x, y) in a frame with the origin at the contact point, y up
+    (away from the ground) and x along the rolling direction, like the
+    frame x1 o y1 of [1] (eq. 19-21). [1] uses equal leg masses
+    (r = 1/6 sum r_i, eq. 15); here each leg is weighted by its URDF mass,
+    plus the fixed body mass at the sphere centre.
+    """
+    raise NotImplementedError("shell rolling gait: step 5")
+
+
+def gravity_torque(mass_center_x_mm, total_mass_kg):
+    """Gravity torque about the contact point, [N m], eq. (22) of [1].
+
+    tau_G = M g x_c, with x_c the horizontal distance from the contact point
+    to the mass centre (ring_mass_center). Positive = tips the sphere forward
+    onto the next sector. The sphere only rolls if this beats the resistance
+    of the flat contact face (Gazebo: 1 N m did not tip the upright robot,
+    2.5 N m did).
+    """
+    raise NotImplementedError("shell rolling gait: step 5")
+
+
 # matrix flattening tool
 def flatten(list_of_lists): return [el for sublist in list_of_lists for el in sublist]
 

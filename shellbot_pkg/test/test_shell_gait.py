@@ -14,6 +14,12 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src', 'shellbot_pkg'))
 
 
+# ----------------------------------------------------------------- shell gait
+# TODO(step 5): tests for trajectory_handler's rolling gait (next_contact_leg,
+# roll_push_goal, roll_step_targets: continuity at the phase borders, only
+# the contact shell moves) and kinematic_laws.ring_mass_center / gravity_torque.
+
+
 # ----------------------------------------------------------------- node helpers
 def test_imu_tilt_and_horizontal_rate():
     pytest.importorskip('rospy')

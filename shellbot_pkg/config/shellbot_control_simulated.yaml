@@ -59,77 +59,80 @@ joints:
 
 
 # bottom legs PID gains (sono valori usati in Gazebo, non nei veri motori)
+# p was 10000: with the 0.74-0.88 N m effort limits the controller saturated at ~0.1 mrad error,
+# i.e. bang-bang. The joints chattered and the robot slowly turned on the spot (yaw drift)
+# as a hexapod and as a sphere. p = 300, d = 0.1 removes the chatter (report section 6.6).
 q_b_1_1:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_b_1_2:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_b_1_3:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_b_1_4:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_b_2_1:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_b_2_2:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_b_2_3:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_b_2_4:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_b_3_1:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_b_3_2:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_b_3_3:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_b_3_4:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_b_4_1:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_b_4_2:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_b_4_3:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_b_4_4:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_b_5_1:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_b_5_2:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_b_5_3:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_b_5_4:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_b_6_1:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_b_6_2:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_b_6_3:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_b_6_4:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 
 # upper legs PID gains
 q_u_1_1:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_u_1_2:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_u_2_1:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_u_2_2:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_u_3_1:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_u_3_2:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_u_4_1:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_u_4_2:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_u_5_1:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_u_5_2:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_u_6_1:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}
 q_u_6_2:
-  pid: {p: 10000 , i: 0 , d: 1}
+  pid: {p: 300 , i: 0 , d: 0.1}

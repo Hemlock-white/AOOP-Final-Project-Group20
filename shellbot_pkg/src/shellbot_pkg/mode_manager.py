@@ -76,8 +76,8 @@ LOOKAHEAD = 0.5        # [m] path heading = direction to the point this far ahea
 ALIGN_TOL = 0.10       # [rad] heading error accepted before closing
 ALIGN_GAIN = 1.0       # [1/s] yaw rate = gain * heading error (clipped by the gait)
 ALIGN_TIMEOUT = 40.0   # [s] give up aligning and close anyway
-MORPH_YAW = 72 * pi / 180  # [rad] yaw change during closing: +72.2 deg mean, sd 1.1, over 5 cycles
-                           # (test/sim/morph_yaw.py, Gazebo, p = 300 gains; report section 6.6)
+MORPH_YAW = 71 * pi / 180  # [rad] yaw change during closing: +71.0 deg mean, sd 0.3, over 5 cycles
+                           # (test/sim/morph_yaw.py, Gazebo, p = 100 gains; report section 6.6)
 ROLL_CMD = 0.05        # [m/s] forward command in ROLL; only its sign is used
 ROLL_MIN_DIST = 2.0    # [m] auto rule: start rolling if more path than this is left
 ROLL_EXIT_DIST = 0.8   # [m] auto rule: walk again below this

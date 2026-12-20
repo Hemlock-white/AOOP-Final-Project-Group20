@@ -138,14 +138,17 @@ def _dagger_map(args):
     return rows, [i] * len(rows)
 
 
-def dagger_data(stage, ckpt, maps, round_idx, n_maps=400, workers=6):
+def dagger_data(stage, ckpt, maps, round_idx, n_maps=400, workers=1):
     grids, starts, goals = maps
     rng = np.random.default_rng(round_idx)
     ids = rng.choice(len(grids), size=min(n_maps, len(grids)), replace=False)
     jobs = [(stage, str(ckpt), int(i), grids[i], starts[i], goals[i], 7000 * round_idx + int(i))
             for i in ids]
-    with Pool(workers) as pool:
-        res = pool.map(_dagger_map, jobs)
+    if workers <= 1:
+        res = [_dagger_map(j) for j in jobs]
+    else:
+        with Pool(workers) as pool:
+            res = pool.map(_dagger_map, jobs)
     rows = [r for rr, _ in res for r in rr]
     return stack(rows, [m for _, mm in res for m in mm])
 
@@ -164,10 +167,14 @@ def main():
     p.add_argument("--dagger-epochs", type=int, default=8)
     p.add_argument("--out", default=None)
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--threads", type=int, default=2)
+    p.add_argument("--workers", type=int, default=1, help="processes for DAgger rollouts")
+    p.add_argument("--init", default=None, help="start from this checkpoint (with --epochs 0: "
+                   "skip BC and go straight to DAgger)")
     a = p.parse_args()
     torch.manual_seed(a.seed)
     np.random.seed(a.seed)
-    torch.set_num_threads(6)
+    torch.set_num_threads(a.threads)
     d = DATA / f"stage{a.stage}"
     data = load_demos(d / "demos_train.npz")
     val_maps = load_maps(a.stage, "val")
@@ -180,9 +187,15 @@ def main():
 
     log(f"stage {a.stage}: {len(data['action'])} train samples, {SPLITS['train'][0]} maps")
     net = PolicyNet()
-    best = train(net, data, a.stage, val_maps, a.epochs, a.lr, log=log)
-    save(best[1], out, dict(val_ste=best[0], log=log_lines, dagger_rounds=0))
-    log(f"BC best val STE {best[0]:.3f} -> {out}")
+    if a.init:
+        net.load_state_dict(torch.load(a.init, map_location="cpu", weights_only=False)["state_dict"])
+        log(f"initialised from {a.init}")
+    if a.epochs > 0:
+        best = train(net, data, a.stage, val_maps, a.epochs, a.lr, log=log)
+        save(best[1], out, dict(val_ste=best[0], log=log_lines, dagger_rounds=0))
+        log(f"BC best val STE {best[0]:.3f} -> {out}")
+    else:
+        best = (None, {k: v.clone() for k, v in net.state_dict().items()})
     if a.dagger:
         train_maps = load_maps(a.stage, "train")
         net.load_state_dict(best[1])
@@ -191,7 +204,8 @@ def main():
         best_d = (-1.0, None)
         for r in range(1, a.dagger + 1):
             save(net.state_dict(), tmp, {})
-            extra = dagger_data(a.stage, tmp, train_maps, r)
+            extra = dagger_data(a.stage, tmp, train_maps, r, workers=a.workers)
+            torch.set_num_threads(a.threads)   # the in-process rollouts set it to 1
             data = concat(data, extra)
             log(f"DAgger round {r}: +{len(extra['action'])} labelled states "
                 f"-> {len(data['action'])} samples")

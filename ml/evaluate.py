@@ -106,6 +106,8 @@ def evaluate(stage, split, ckpts, repeats=5, workers=6, env_kw=None, max_maps=No
     n = len(grids) if max_maps is None else min(max_maps, len(grids))
     jobs = [(stage, ckpts, i, grids[i], starts[i], goals[i], repeats, env_kw or {})
             for i in range(n)]
+    if workers <= 1:
+        return [r for j in jobs for r in _eval_map(j)]
     with Pool(workers) as pool:
         rows = [r for rr in pool.map(_eval_map, jobs) for r in rr]
     return rows
@@ -169,7 +171,7 @@ def main():
     p.add_argument("--ckpt", action="append", default=[],
                    help="label=path, may be given several times")
     p.add_argument("--repeats", type=int, default=5)
-    p.add_argument("--workers", type=int, default=6)
+    p.add_argument("--workers", type=int, default=1)
     p.add_argument("--tag", default="")
     a = p.parse_args()
     ckpts = [tuple(c.split("=", 1)) if "=" in c else ("BC", c) for c in a.ckpt]

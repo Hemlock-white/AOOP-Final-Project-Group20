@@ -15,7 +15,9 @@ a move is half its length in the current cell plus half in the target cell, each
 `speed[style][terrain]`, plus `switch_time` (2 s, one gait cycle) when the style changes. Every
 move draws a fall/stuck event from `fail_rate` (per metre, turned into a hazard); a draw ends the
 episode as a failure. The expert minimises expected cost `time + K * hazard` (K = fail penalty,
-default 120 s) by Dijkstra over (cell, style). Speeds come from `ml/speed_table.yaml` (format of
+default 600 s: a fall ends the mission, so the planner only accepts 1 % more fall risk
+if it saves at least 6 s; K = 120 s was tried first and made the expert fall more often than
+the rule-based baseline) by Dijkstra over (cell, style). Speeds come from `ml/speed_table.yaml` (format of
 `session_briefs/00_common.md`), assumed until session 乙 measures them in Gazebo.
 
 ## Steps

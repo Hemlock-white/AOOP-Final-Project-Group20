@@ -28,7 +28,7 @@ from .terrain import DEFAULT_PARAMS, OOD_PARAMS, make_map, random_start
 
 DATA = Path(__file__).with_name("data")
 SPLITS = {  # name: (n_maps, seed0, params, extra starts per map)
-    "train": (400, 0, DEFAULT_PARAMS, 3),
+    "train": (1000, 0, DEFAULT_PARAMS, 3),
     "val": (60, 10_000, DEFAULT_PARAMS, 0),
     "test": (100, 20_000, DEFAULT_PARAMS, 0),
     "ood": (60, 30_000, OOD_PARAMS, 0),

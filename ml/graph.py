@@ -55,7 +55,8 @@ def style_graph(grid, table, fail_penalty):
     h, w = grid.shape
     S = table.n_styles
     tt, hh = table.half_cell_arrays(N_CODES)           # (S, N_CODES), half straight cell
-    half_cost = tt + fail_penalty * hh                 # inf where not traversable
+    fin = np.isfinite(tt)                              # traversable (style, code)
+    half_cost = np.where(fin, tt + fail_penalty * np.where(fin, hh, 0.0), np.inf)
     passable = grid != OBSTACLE
     cell = np.arange(h * w).reshape(h, w)
     rows, cols, wts = [], [], []

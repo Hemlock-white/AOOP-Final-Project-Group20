@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from ml.env import KnownMapEnv, Terrain
+from ml.env import DEFAULT_FAIL_PENALTY, KnownMapEnv, Terrain
 from ml.expert import Expert, brute_force, dijkstra_forward, solve
 from ml.styles import SpeedTable
 from ml.terrain import DEFAULT_PARAMS, hand_made_cases, make_map
@@ -44,7 +44,7 @@ def test_replay_time_equals_planned_cost():
         _, _, done, info = env.step(a)
         hz_sum += info["hazard"]
     assert done and (env.x, env.y) == goal
-    assert env.t + 120.0 * hz_sum == pytest.approx(cost)
+    assert env.t + DEFAULT_FAIL_PENALTY * hz_sum == pytest.approx(cost)
 
 
 def _plan(case):

@@ -47,7 +47,7 @@ DIRS = ((1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1))
 N_DIRS = len(DIRS)
 PATCH = 11                       # observation patch side (cells), robot in the centre
 BLOCKED_TIME = 1.0               # s lost by a blocked move
-DEFAULT_FAIL_PENALTY = 120.0     # s, K in the expert cost time + K * hazard
+DEFAULT_FAIL_PENALTY = 600.0     # s, K in the expert cost time + K * hazard (see notes: a fall ends the mission)
 
 
 def encode(direction, style, n_styles):

@@ -15,6 +15,11 @@ Run inside the container, after `roslaunch shellbot_pkg gait_test.launch [use_im
 | `com.py` (lower-shell line) | last line: COM world height and COM below the lower-shell sphere, which is unaffected by opening the upper shells |
 | `hold_pose.py <phi_deg> <prop or -> <ramp_s> <secs> [tilt_deg toward_leg]` | stops trajectory_handler; holds the closed sphere with the upper shells opened by phi and optionally one lower shell as a prop (`leg:radial_mm:opening_rad`); optionally places the robot at a tilt towards a leg and logs it |
 | `effort_log.py <L3> <L4>` | run in the background around a test, stop with SIGINT/SIGTERM: share of time the lower q3/q4 are at their effort limits and the joint speed while saturated |
+| `tilt_profile.py [out.npz]` | static: mass-centre height vs tilt of the rigid closed robot (shell meshes in their Gazebo poses), for the present mass centre and raised ones; ground footprint; optionally saves the points |
+| `round_cap.py <pts.npz> <bottom_shell.stl> <out.stl>` | offline: rounded-bottom shell mesh (recess filled, pole patch) and its tilt profile |
+| `roll_side.py <contact> <dir> <steps> [radial opening push settle prop prop_opening]` | skips the tip: stops trajectory_handler, places the closed robot on its side and runs trajectory_handler's roll steps; optional prop shell (not in trajectory_handler) |
+| `lift.py` | setup only: holds the closed robot 3 cm up for 2.5 s so the shells close in the air, then drops it |
+| `still.py` | setup only: zeroes the robot's velocity (ideal-ball test: a point contact has no torsional friction in ODE) |
 
 External forces and set_model_state are used only to set up or reset an experiment, never to move the robot
 during one (proposal §3 A).
@@ -22,3 +27,8 @@ during one (proposal §3 A).
 Torque sensitivity (report §6.6): copy `models/`, point its includes at the copy, set the `effort` of
 q3 and q4 in `shell_robot_bottom_leg.urdf.xacro`, and pass `model:=` to `init_gazebo.launch`. Check first that
 the closed robot holds still at that level (`yaw_idle.py`): higher limits with too much damping oscillate.
+
+Model variants for the tip study (report §6.6), each a copy of `models/` with its includes pointed at the copy:
+mass centre raised: `chassis.urdf.xacro` inertial origin `0 0 0.051` (chassis mass 1.007 kg up 51 mm);
+ideal ball: add to `base_chassis` a collision `<sphere radius="0.1681"/>` at `0 0 -0.0043` (outer shell sphere,
+load carried by the body), then close, run `still.py` and test.

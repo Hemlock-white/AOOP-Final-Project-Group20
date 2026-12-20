@@ -35,3 +35,12 @@ Model variants for the tip study (report §6.6), each a copy of `models/` with i
 mass centre raised: `chassis.urdf.xacro` inertial origin `0 0 0.051` (chassis mass 1.007 kg up 51 mm);
 ideal ball: add to `base_chassis` a collision `<sphere radius="0.1681"/>` at `0 0 -0.0043` (outer shell sphere,
 load carried by the body), then close, run `still.py` and test.
+
+RL navigation (work package D, see rl/README.md):
+
+| Script | What it measures |
+|---|---|
+| `cmd_probe.py [secs] [rest] [out.npz]` | with `gait_test.launch`: steady body velocity, 1 s noise, lag and stop drift for a list of `/cmd_vel` commands (ground truth) |
+| `nav_compare.py <movebase or rl> <tasks.json> <out.jsonl> [rl_path] [first] [last]` | with `autonomous.launch auto_switch:=false use_imu:=false` or `rl_nav.launch`: fixed start/goal tasks, start placed with set_model_state (set-up only); success, time, first time within 0.25 m, path length, clearance, tilt |
+| `movebase_tuned.sh` | after `autonomous.launch`: hexagon footprint r 0.30 m, inflation 0.45 m, goal 0.2 m with any yaw; restarts move_base |
+| `joint_speed_log.py` | in the background, stop with SIGINT: max and 99th percentile joint speed per joint group and share of effort-saturated samples |

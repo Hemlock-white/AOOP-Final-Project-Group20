@@ -24,6 +24,9 @@ States
               along the path ahead. The shell gait (Xu et al., ICIA 2018) only
               rolls straight, along base_link yaw kinematic_laws.roll_heading()
               of the moment it closed, so the heading is chosen before closing.
+              Closing itself turns the robot by about MORPH_YAW (closing step 1
+              drags all six feet round the body), so ALIGNING aims that much
+              short of the path; the robot faces the path once it is closed.
     STOPPING: zero velocity for STOP_TIME s and until the robot is still.
     MORPHING: zero velocity until trajectory_handler reports the new mode,
               then until the robot is still or MORPH_GRACE s more (on slippery
@@ -73,6 +76,8 @@ LOOKAHEAD = 0.5        # [m] path heading = direction to the point this far ahea
 ALIGN_TOL = 0.10       # [rad] heading error accepted before closing
 ALIGN_GAIN = 1.0       # [1/s] yaw rate = gain * heading error (clipped by the gait)
 ALIGN_TIMEOUT = 40.0   # [s] give up aligning and close anyway
+MORPH_YAW = 72 * pi / 180  # [rad] yaw change during closing: +72.2 deg mean, sd 1.1, over 5 cycles
+                           # (test/sim/morph_yaw.py, Gazebo, p = 300 gains; report section 6.6)
 ROLL_CMD = 0.05        # [m/s] forward command in ROLL; only its sign is used
 ROLL_MIN_DIST = 2.0    # [m] auto rule: start rolling if more path than this is left
 ROLL_EXIT_DIST = 0.8   # [m] auto rule: walk again below this
@@ -222,11 +227,13 @@ class ModeManager:
         elif self.state == 'ALIGNING':
             heading = self.path_heading(pose)
             offset = kinematic_laws.roll_heading()          # rolling direction in base_link
-            error = 0.0 if heading is None else angle_diff(heading - offset, pose[2])
+            # yaw needed now so that, after closing turns the body by MORPH_YAW,
+            # yaw + offset points along the path
+            error = 0.0 if heading is None else angle_diff(heading - offset - MORPH_YAW, pose[2])
             if abs(error) < ALIGN_TOL or elapsed > ALIGN_TIMEOUT or self.target != 'shell':
                 if elapsed > ALIGN_TIMEOUT:
                     rospy.logwarn('mode_manager: closing with heading error %.2f rad', error)
-                self.roll_heading = None if pose is None else pose[2] + error + offset
+                self.roll_heading = None if pose is None else pose[2] + error + offset + MORPH_YAW
                 self.go('STOPPING' if self.target == 'shell' else 'WALK')
             else:
                 cmd.angular.z = ALIGN_GAIN * error

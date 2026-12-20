@@ -20,6 +20,9 @@ Run inside the container, after `roslaunch shellbot_pkg gait_test.launch [use_im
 | `roll_side.py <contact> <dir> <steps> [radial opening push settle prop prop_opening]` | skips the tip: stops trajectory_handler, places the closed robot on its side and runs trajectory_handler's roll steps; optional prop shell (not in trajectory_handler) |
 | `lift.py` | setup only: holds the closed robot 3 cm up for 2.5 s so the shells close in the air, then drops it |
 | `still.py` | setup only: zeroes the robot's velocity (ideal-ball test: a point contact has no torsional friction in ODE) |
+| `model_variant.sh <name> <50 or 100> <flat, cap or ball> <dz_mm> <decay>` | builds a model copy with back-EMF joint damping, an effort clamp, a bottom cap or ideal sphere, the chassis mass raised and body angular decay (realistic re-run) |
+| `make_cap.py <out.stl> [polar_deg]` | offline: the bottom-cap collision mesh for `model_variant.sh` (copy it to /tmp/cap.stl in the container) |
+| `spin_decay.py` | setup check: spins the base at 2 rad/s and prints the yaw rate, to calibrate the decay |
 
 External forces and set_model_state are used only to set up or reset an experiment, never to move the robot
 during one (proposal §3 A).

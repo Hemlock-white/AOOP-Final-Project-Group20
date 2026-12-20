@@ -1,20 +1,30 @@
-# Speeds [m/s] per (mode, terrain) and morph times [s].
-# 0.0 = cannot enter. Filled by shellbot_pkg/.../measure_speed.py.
-# Values marked "assumed" are placeholders until Gazebo measurements exist.
-cell_size: 0.25            # [m] one grid cell
-morph_time:
-  to_shell: 10.0           # assumed
-  to_hexapod: 10.0         # assumed
+# Style speed table (format: session_briefs/00_common.md).
+# speed     [m/s] along a straight line; 0.0 = cannot traverse.
+# fail_rate probability per 1 m of a fall (tilt > 45 deg) or getting stuck.
+# ALL values ASSUMED (21 Dec 2026) except normal/smooth, which is the measured hexapod walk
+# (0.039-0.044 m/s at the 0.05 m/s command, repo model with half-stall effort limits).
+# Reasoning behind the assumptions:
+#   fast    = shorter step time, low foot lift: quickest on smooth, trips on rough, slides on slippery
+#   normal  = today's gait (30 mm lift, tripod)
+#   steady  = higher lift, slower step: copes with bumps / 4-7 cm blocks better
+#   careful = wave gait, max lift, 5 feet down: slowest but almost never falls
+# To be replaced by session B's measured wt-gait/shellbot_pkg/config/style_speed_table.yaml.
+cell_size: 0.25
+styles: [fast, normal, steady, careful]
+terrains: [smooth, bumpy, rough, slippery, soft, slope]
+switch_time: 2.0
 speed:
-  hexapod:
-    smooth: 0.039          # measured: 46.3 cm in 12 s at 0.05 m/s command
-    slippery: 0.035        # assumed
-    draggy: 0.035          # assumed
-    bumpy: 0.027           # assumed (0.7 x smooth)
-    obstacle: 0.0
-  shell:
-    smooth: 0.156          # assumed (4 x hexapod)
-    slippery: 0.10         # assumed
-    draggy: 0.06           # assumed
-    bumpy: 0.0
-    obstacle: 0.0
+  fast:    {smooth: 0.065, bumpy: 0.045, rough: 0.012, slippery: 0.030, soft: 0.038, slope: 0.040}
+  normal:  {smooth: 0.042, bumpy: 0.035, rough: 0.015, slippery: 0.028, soft: 0.030, slope: 0.032}
+  steady:  {smooth: 0.032, bumpy: 0.030, rough: 0.020, slippery: 0.024, soft: 0.027, slope: 0.028}
+  careful: {smooth: 0.018, bumpy: 0.017, rough: 0.015, slippery: 0.016, soft: 0.016, slope: 0.016}
+fail_rate:
+  fast:    {smooth: 0.002, bumpy: 0.08,  rough: 0.40, slippery: 0.25,  soft: 0.10,  slope: 0.10}
+  normal:  {smooth: 0.0,   bumpy: 0.01,  rough: 0.25, slippery: 0.10,  soft: 0.02,  slope: 0.04}
+  steady:  {smooth: 0.0,   bumpy: 0.004, rough: 0.20, slippery: 0.04,  soft: 0.01,  slope: 0.015}
+  careful: {smooth: 0.0,   bumpy: 0.0,   rough: 0.01, slippery: 0.005, soft: 0.003, slope: 0.002}
+source:
+  fast:    {smooth: assumed, bumpy: assumed, rough: assumed, slippery: assumed, soft: assumed, slope: assumed}
+  normal:  {smooth: measured, bumpy: assumed, rough: assumed, slippery: assumed, soft: assumed, slope: assumed}
+  steady:  {smooth: assumed, bumpy: assumed, rough: assumed, slippery: assumed, soft: assumed, slope: assumed}
+  careful: {smooth: assumed, bumpy: assumed, rough: assumed, slippery: assumed, soft: assumed, slope: assumed}

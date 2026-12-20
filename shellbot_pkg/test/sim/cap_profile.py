@@ -13,14 +13,17 @@ Prints, for each cap (polar extent in deg; 0 = no cap):
   * 2-D local minima of h(tilt, azimuth) and the points that carry the contact there.
 Writes PNG pictures to the output folder.
 args: pts.npz out_dir [cap_deg ...]   (default caps: 0 17 25 30 35 40)
-      options: --com-dz MM  move the mass centre up along the body axis (chassis mass raised)"""
+      options: --com-dz MM  move the mass centre up along the body axis (chassis mass raised)
+               --cap-dr MM  cap radius change (make_cap.py dr_mm), negative = cap inside the outer sphere"""
 import sys, math, os, numpy as np
 from scipy.spatial import ConvexHull
 from PIL import Image, ImageDraw
 
 R, CZ = 0.1681, -0.0043
 args = [a for a in sys.argv[1:]]
-dz = 0.
+dz = 0.; cdr = 0.
+if '--cap-dr' in args:
+    i = args.index('--cap-dr'); cdr = float(args[i + 1]) / 1000; del args[i:i + 2]
 if '--com-dz' in args:
     i = args.index('--com-dz'); dz = float(args[i + 1]) / 1000; del args[i:i + 2]
 npz, out = args[0], args[1]
@@ -51,7 +54,8 @@ def cap_points(deg, nt=60, na=360):
     if deg <= 0: return np.zeros((0, 3))
     t = np.radians(np.linspace(0, deg, nt)); a = np.radians(np.linspace(0, 360, na, endpoint=False))
     T, A = np.meshgrid(t, a)
-    return np.c_[(R * np.sin(T) * np.cos(A)).ravel(), (R * np.sin(T) * np.sin(A)).ravel(), CZ - (R * np.cos(T)).ravel()]
+    Rc = R + cdr
+    return np.c_[(Rc * np.sin(T) * np.cos(A)).ravel(), (Rc * np.sin(T) * np.sin(A)).ravel(), CZ - (Rc * np.cos(T)).ravel()]
 
 def support(U, Q):       # max_q q.u for every direction in U (..., 3); row by row to keep memory small (< ~50 MB)
     out = np.empty(U.shape[:-1])
@@ -114,7 +118,7 @@ def analyse(deg):
             cps = []
             for k in top:
                 p = pts[k]; q = p - c
-                if deg and abs(np.linalg.norm(q) - R) < 1e-7 and math.degrees(math.acos(-q[2] / np.linalg.norm(q))) <= deg + 1e-6:
+                if deg and abs(np.linalg.norm(q) - R - cdr) < 1e-7 and math.degrees(math.acos(-q[2] / np.linalg.norm(q))) <= deg + 1e-6:
                     o = -1
                 else:
                     o = int(owner[np.argmin(np.abs(P - p).sum(1))])

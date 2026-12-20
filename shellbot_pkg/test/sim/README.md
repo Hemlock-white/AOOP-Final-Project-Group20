@@ -1,6 +1,6 @@
 # Gazebo gait tests (work package A)
 
-Run inside the container, after `roslaunch shellbot_pkg gait_test.launch [use_imu:=true]`
+Run inside the container, after `roslaunch shellbot_pkg gait_test.launch [use_imu:=true] [model:=…] [clik_feedback:=command]`
 (robot, controllers, IK, trajectory_handler, optional imu_monitor; flat world with gravity, no navigation).
 
 | Script | What it measures |
@@ -22,6 +22,11 @@ Run inside the container, after `roslaunch shellbot_pkg gait_test.launch [use_im
 | `still.py` | setup only: zeroes the robot's velocity (ideal-ball test: a point contact has no torsional friction in ODE) |
 | `model_variant.sh <name> <50 or 100> <flat, cap or ball> <dz_mm> <decay>` | builds a model copy with back-EMF joint damping, an effort clamp, a bottom cap or ideal sphere, the chassis mass raised and body angular decay (realistic re-run) |
 | `make_cap.py <out.stl> [polar_deg]` | offline: the bottom-cap collision mesh for `model_variant.sh` (copy it to /tmp/cap.stl in the container) |
+| `cap_profile.py <pts.npz> <out_dir> [cap_deg ...] [--cap-dr mm] [--com-dz mm]` | offline: shells vs the outer sphere and COM height vs tilt with bottom caps, 2-D rests and their contact points, PNG pictures (bottom-cap study) |
+| `fold_log.py` | background like `effort_log.py`: deflection of every lower shell's q3/q4 from the closed pose, IK command minus measured, largest change of any joint |
+| `stiffen.sh <p> [d]` | sets the PID of all lower-shell joints through dynamic_reconfigure (with `model_variant.sh … lock`) |
+| `host_run.sh <name> <model> <setup> <cmd>` | WSL host side: restarts the container, launches `gait_test.launch model:=/tmp/models_<model> $LA`, closes, runs cmd with both loggers; logs to `doc/adv/cap_runs` |
+| `close_only.py` | setup only: `/mode shell` and wait until closed |
 | `spin_decay.py` | setup check: spins the base at 2 rad/s and prints the yaw rate, to calibrate the decay |
 
 External forces and set_model_state are used only to set up or reset an experiment, never to move the robot

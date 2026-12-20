@@ -193,6 +193,19 @@ Copies of the files only; scripts in `test/sim/` (`roll_side.py`, `tilt_profile.
 
 Next: body-borne round bottom + higher closing end + centred mass, then closed-loop (IMU-chosen) pushes; ODE has no rolling resistance, so the 2.73 m is optimistic.
 
+## Realistic re-run (21 Dec 2026)
+
+Model copies from `test/sim/model_variant.sh`: back-EMF joint damping (AX-12A 0.24, AX-18A 0.18 N·m·s/rad, implicit), effort clip at half or full stall, body angular decay (spin time constant 5–8 s), and a bottom cap (r 0.168 m, 17°, on the body) instead of the ideal sphere. Saturated joints now turn at 2–4 rad/s (half stall), at most 6.6 rad/s (full).
+
+| Test | flat ½ | flat full | cap ½ | cap full | cap + COM ½ | cap + COM full |
+|---|---|---|---|---|---|---|
+| kick 1 shell | 4.6° | 15.1° | 17.0° | 17.2° | 29.7° | 41.4° |
+| kick 3 shells, max (final) | 25.7° (0) | 25.3° (0) | 42.4° (29.6) | 39.2° (31.9) | 41.5° (29.4) | 70.5° (66.1) |
+| released at 90° | | | 29.6° | 31.8° | 65.4° | 66.1° |
+| gait 20 s | 0.2 cm | 0.3 cm | 0.3 cm | 14 cm random | 24 cm random | 21 cm random |
+
+Cap + centred mass + full torque tips the robot to ~66° and it stays there. Without the centred mass the cap leaves a resting tilt at ~30° (cause not found). The roll stays uncontrolled; closed-loop pushes are the next step.
+
 ## Results kept from the first round
 
 * **IMU** ✅ `/imu` 100 Hz, `/shell_state` 50 Hz; `settled` = 1 standing, 0 rolling or morphing

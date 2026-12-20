@@ -140,8 +140,8 @@ Three separate yaw sources, all present on `main` (full argument: report §6.6):
 | Source | When | Cause | Change |
 |---|---|---|---|
 | Limp start | first 0.5 s | spawned at z 0.2 with `-unpause`; joints limp until the controllers load, robot collapses, legs 2 and 5 swing on q1 | `init_gazebo.launch`: z 0.166, no `-unpause`; new node `unpause_when_ready.py` unpauses once `shellbot_legs_controller` is loaded |
-| Bang-bang chatter | always | PID p = 10000 against 0.74–0.88 N·m limits saturates at ~0.1 mrad; asymmetric q1 vibration yaws the body | `shellbot_control_simulated.yaml`: p = 300, d = 0.1 |
-| Closing fan | closing step 1 | all six planted feet moved round the body by ~0.7·q1 | `mode_manager.py`: ALIGNING aims `MORPH_YAW` = 72° short of the path |
+| Bang-bang chatter | always | PID p = 10000 against 0.74–0.88 N·m limits saturates at ~0.1 mrad; asymmetric q1 vibration yaws the body | `shellbot_control_simulated.yaml`: p = 300, d = 0.1, then p = 100, d = 0.1 (stable with higher effort limits) |
+| Closing fan | closing step 1 | all six planted feet moved round the body by ~0.7·q1 | `mode_manager.py`: ALIGNING aims `MORPH_YAW` short of the path (72° with p = 300, 71° with p = 100) |
 
 | Check | Before | After |
 |---|---|---|
@@ -149,13 +149,30 @@ Three separate yaw sources, all present on `main` (full argument: report §6.6):
 | hexapod idle | −0.7°/s | 0.0° (3 runs) |
 | walk 20 s | 44 mm sideways, −2.1° | 3–7 mm, ±0.6° |
 | closed idle 20 s | 68° turn | 0.0° (3 runs) |
-| closing yaw (`morph_yaw.py 5`) | | +72.2° ± 1.1°, opening −77.7° |
+| closing yaw (`morph_yaw.py 5`) | | +72.2° ± 1.1° (p = 300); +71.0° ± 0.3° (p = 100); opening about −78° |
 | ALIGNING error at ROLL start | −75…−106° | +4.0°, −6.4° |
 | gait 20 s rolling | 8–9 cm | 0.3 cm |
 | kick 1 / 3 / retract shells | 21.7 / 37.2 / 49.9° | 0.1 / 35.4 / 37.1° (stays 15.1°) |
 | released at 90° | upright in 2.5 s | 13° in one run, upright in 3.5 s in another |
 
 The earlier gait displacement and the single-shell tilt came from the chatter. q3 saturates at 0.88 N·m when one shell pushes. An IK that integrates from its previous command (tried on a copy only) did not change this, so the IK was left as is.
+
+## Upper shells and motor torque (21 Dec 2026)
+
+Copies of the files only (`hold_pose.py`, `effort_log.py`, torque-level URDF copies; see `test/sim/README.md`).
+
+- Opening the upper shells lowers the mass centre (0.1442 → 0.1417 m at 30°; 45° reaches the same pose); `up_quote` is already at its maximum when closed. Released at 90°: 10.5° with them open vs 13.7° closed.
+- Mass centre vs the lower-shell sphere: 13.6 mm low (22.9 mm was against the all-shell fit).
+- p = 300, d = 0.1 oscillates once the effort limits exceed the half-stall values; p = 100, d = 0.1 is stable up to 2.05 N·m and is now the default.
+
+| q3 / q4 limit (p = 100) | kick 1 shell | kick 3 shells | prop out, released at 90° | gait 20 s |
+|---|---|---|---|---|
+| 50% stall (0.88 / 0.74) | 0.4° | 33.5° | 111.5° | 0.3 cm |
+| 70% (1.24 / 1.03) | 1.4° | 38.0° | 76.4° | 0.5 cm |
+| 100% (1.77 / 1.47) | 24.1° | 39.2° | 74.7° | 1.2 cm |
+| XM430 class (2.05) | 29.6° | 40.5° | 74.1° | 5.0 cm back |
+
+More torque does not tip the robot onto its side (the shells' reach limits the tilt to about 40°), and a prop holds it there at any level. Gazebo has no torque-speed curve, so the higher rows are optimistic. The bottleneck is the transition from upright to the side.
 
 ## Results kept from the first round
 

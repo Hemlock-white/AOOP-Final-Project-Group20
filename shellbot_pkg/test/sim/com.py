@@ -1,4 +1,6 @@
-"""Robot mass centre (URDF inertials + Gazebo link poses) vs the centre of the sphere fitted to the shell meshes."""
+"""Robot mass centre (URDF inertials + Gazebo link poses) vs the centre of the sphere fitted to the shell meshes.
+The last line refers to the lower shells only, which stay closed when the upper shells open (the all-shell fit
+moves with them). Note the lower- and upper-shell sphere centres differ by about 9 mm."""
 import rospy, numpy as np, struct, xml.etree.ElementTree as ET
 from gazebo_msgs.msg import LinkStates
 from tf.transformations import quaternion_matrix, euler_matrix
@@ -42,10 +44,14 @@ for name, mesh in (('leg_B_%d_4', 'bottom_shell.stl'), ('L_U_%d_2', 'upper_shell
     V = stl('/catkin_ws/src/shellbot_pkg/meshes/' + mesh)
     for i in range(1, 7):
         W = world_T(name % i); pts.append((W[:3, :3].dot(V.T)).T + W[:3, 3])
+def fit(P):
+    A = np.c_[2 * P, np.ones(len(P))]; b = (P ** 2).sum(1)
+    x = np.linalg.lstsq(A, b, rcond=None)[0]; c = x[:3]; return c, np.sqrt(x[3] + c.dot(c))
 P = np.vstack(pts)
-A = np.c_[2 * P, np.ones(len(P))]; b = (P ** 2).sum(1)
-x = np.linalg.lstsq(A, b, rcond=None)[0]; c = x[:3]; r = np.sqrt(x[3] + c.dot(c))
+c, r = fit(P)
+c_low, r_low = fit(np.vstack(pts[:6]))     # lower shells only: they stay closed when the upper shells open
 print('mass %.3f kg, COM (%.4f %.4f %.4f), fitted sphere centre (%.4f %.4f %.4f) r %.4f, lowest point z %.4f' % (M, *com, *c, r, P[:, 2].min()))
 for g, (mg, mz) in sorted(groups.items()):
     print('  %-14s mass %.3f kg  mean z %.4f  (%+.1f mm from sphere centre)' % (g, mg, mz / mg, (mz / mg - c[2]) * 1000))
 print('COM below sphere centre by %.1f mm; horizontal offset %.1f mm' % ((c[2] - com[2]) * 1000, np.hypot(*(com - c)[:2]) * 1000))
+print('COM world z %.4f; lower-shell sphere centre z %.4f (r %.4f); COM below it %.1f mm' % (com[2], c_low[2], r_low, (c_low[2] - com[2]) * 1000))

@@ -12,6 +12,13 @@ Run inside the container, after `roslaunch shellbot_pkg gait_test.launch [use_im
 | `yaw_idle.py <secs>` | yaw, joint velocity and effort of the robot while nothing is commanded |
 | `align_probe.py <x> <y> <timeout_s> [start_yaw_deg]` | with `autonomous.launch`: sends a goal and logs, per mode_manager state, `err` = path heading − rolling direction (yaw + 18°) and `aim` = the error ALIGNING steers to zero (`err` − MORPH_YAW) |
 | `morph_yaw.py <cycles>` | closes and opens the robot `cycles` times; yaw change of each closing and opening (ground truth), for `mode_manager.MORPH_YAW` |
+| `com.py` (lower-shell line) | last line: COM world height and COM below the lower-shell sphere, which is unaffected by opening the upper shells |
+| `hold_pose.py <phi_deg> <prop or -> <ramp_s> <secs> [tilt_deg toward_leg]` | stops trajectory_handler; holds the closed sphere with the upper shells opened by phi and optionally one lower shell as a prop (`leg:radial_mm:opening_rad`); optionally places the robot at a tilt towards a leg and logs it |
+| `effort_log.py <L3> <L4>` | run in the background around a test, stop with SIGINT/SIGTERM: share of time the lower q3/q4 are at their effort limits and the joint speed while saturated |
 
 External forces and set_model_state are used only to set up or reset an experiment, never to move the robot
 during one (proposal §3 A).
+
+Torque sensitivity (report §6.6): copy `models/`, point its includes at the copy, set the `effort` of
+q3 and q4 in `shell_robot_bottom_leg.urdf.xacro`, and pass `model:=` to `init_gazebo.launch`. Check first that
+the closed robot holds still at that level (`yaw_idle.py`): higher limits with too much damping oscillate.

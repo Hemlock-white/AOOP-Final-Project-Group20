@@ -50,11 +50,13 @@ class TrainLogger(BaseCallback):
         self.next_ckpt = ckpt_every
         self.next_eval = eval_every
         self.ep_buf = []
+        self.n_episodes = 0
         self.log = open(os.path.join(out, 'train_log.jsonl'), 'a')
 
     def _on_step(self):
         for info in self.locals.get('infos', []):
             if 'episode' in info:
+                self.n_episodes += 1
                 self.ep_buf.append((info['episode']['r'], info['episode']['l'],
                                     float(info.get('success', 0)), float(info.get('collision', 0))))
         n = self.num_timesteps
@@ -77,7 +79,7 @@ class TrainLogger(BaseCallback):
         if not self.ep_buf:
             return
         a = np.array(self.ep_buf[-2000:])
-        rec = {'steps': int(n), 'wall_s': round(time.time() - self.t0, 1), 'episodes': len(self.ep_buf),
+        rec = {'steps': int(n), 'wall_s': round(time.time() - self.t0, 1), 'episodes': self.n_episodes,
                'ep_rew': float(a[:, 0].mean()), 'ep_len': float(a[:, 1].mean()),
                'success': float(a[:, 2].mean()), 'collision': float(a[:, 3].mean()),
                'fps': round(n / max(1.0, time.time() - self.t0), 1)}

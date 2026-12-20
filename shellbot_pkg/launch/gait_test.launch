@@ -1,0 +1,17 @@
+<launch>
+  <!-- gait-only test: robot + controllers + IK + trajectory_handler (+ imu_monitor), no navigation -->
+  <arg name="hide_gazebo" default="true"/>
+  <arg name="use_imu" default="false"/>
+  <arg name="world" default="$(find shellbot_pkg)/worlds/flat.world"/>
+  <rosparam file="$(find shellbot_pkg)/config/motors_number_simulated.yaml"/>
+  <include file="$(find shellbot_pkg)/launch/init_gazebo.launch">
+    <arg name="world" value="$(arg world)"/>
+    <arg name="no_gui" value="$(arg hide_gazebo)"/>
+  </include>
+  <rosparam command="load" file="$(find shellbot_pkg)/config/joint_states.yaml" ns="shell_joint_states_controller"/>
+  <rosparam command="load" file="$(find shellbot_pkg)/config/shellbot_control_simulated.yaml" ns="shellbot_legs_controller"/>
+  <node name="shellbot_controller_spawner" pkg="controller_manager" type="spawner" args="shell_joint_states_controller shellbot_legs_controller"/>
+  <node name="inverse_kinematic_server" pkg="shellbot_pkg" type="inverse_kinematic_server.py" output="screen"/>
+  <node name="trajectory_handler" pkg="shellbot_pkg" type="trajectory_handler.py" output="screen"/>
+  <node name="imu_monitor" pkg="shellbot_pkg" type="imu_monitor.py" output="screen" if="$(arg use_imu)"/>
+</launch>

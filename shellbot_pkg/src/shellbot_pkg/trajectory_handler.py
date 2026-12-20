@@ -118,6 +118,9 @@ actual_centers = None              # 6 x [x, y, phi, theta] of the sphere centre
 
 # modes: hexapod, shell, to_hexapod, to_shell
 mode = "hexapod"     # mode initialization
+shell_phase = "hold" # inside mode "shell": hold | tip | side | roll | right   (see the rolling gait section)
+roll_direction = 0   # inside mode "shell": +1 / -1 = roll forward / back (kinematic_laws.roll_heading), 0 = stop
+shell_open_request = False   # /mode "hexapod" arrived while lying on the side: stand up first
 
 # boolean value for commands enabling
 # enable_commands = True
@@ -267,6 +270,136 @@ def shell_center_velocity(start, goal, s, ds_dt):
     return vel * ds_dt
 
 
+# ------------- shell rolling gait -------------
+#
+# Sources
+#   [1] W. Xu, S. Wang, J. Fu, P. Kang, "A Morphing Mobile Robot with
+#       Six-legged and Spherical Movement Modes", ICIA 2018, section IV.A.3,
+#       Fig. 10-12, eq. 13-22.
+#   [2] Zuccaro, Mazzolini, Martelli, "Progetto esapode sferico": kinematics,
+#       closure conditions and the shell-centre CLIK (clik_index = 1), already
+#       used by the closing / opening code above. No rolling.
+#   [V] K. Halvorsen, MorpHex video https://youtu.be/HuC6q9kbryw, 00:50-01:30
+#       and 01:50-02:20: how the closed robot tips onto its side, rolls with
+#       its shells, and stands up again.
+#
+# How it rolls ([1], [V] 01:05-01:20)
+#   The sphere lies on its side, polar axis (body z) horizontal, and rolls in
+#   its equatorial plane like a wheel; one shell sector touches the ground.
+#   The shell just behind the contact pushes out along its own heading until
+#   its rim reaches past the contact point. The support moves behind the mass
+#   centre and gravity tips the sphere forward (Fig. 11, eq. 22 of [1]); the
+#   shell comes back and the next sector is in contact (Fig. 12: leg 1 -> 6 -> 5).
+#
+# What [1] does not describe ("not in [1]")
+#   tip   ([V] 01:51-01:56) one lower shell opens like a petal; its tip goes
+#         below the flat face the closed robot stands on and lifts that side
+#         until the robot falls onto the opposite side.
+#   right ([V] ~02:12-02:16) the upper shells open together; the sphere rolls
+#         back onto its flat bottom, the shells close, then "to_hexapod".
+#
+# Sizes come from the offline kinematic check test/check_shell_reach.py:
+#   tip  : opening 0.4 rad + 10 mm out puts the kick tip 39 mm below the flat
+#          face: ~18 deg of tilt, 9.6 deg are needed.
+#   roll : the push shell reaches the ground only beyond ~45 mm; 60 mm lifts
+#          the sphere ~8 mm onto its rim, behind the mass centre (+4.8 N m).
+#   The first attempt (60 mm out with theta +0.8 rad) has no IK solution.
+#
+# Phases inside mode "shell" (global shell_phase)
+#   hold   upright, all shells closed                                   (as before)
+#   tip    roll_direction != 0 while upright -> kick onto the side      (not in [1])
+#   side   lying on the side, shells closed, waiting for a command
+#   roll   one roll step: push, wait for the tip-over, shell back
+#   right  /mode "hexapod" while on the side -> stand up, then "to_hexapod" (not in [1])
+#
+# Open loop vs IMU
+#   This version is open loop: the contact leg starts as the leg opposite the
+#   kick shell and is counted one sector per step. The IMU version will read
+#   it from gravity in the body frame (imu_monitor.contact_leg_from_gravity).
+#
+# Directions: roll_direction +1 rolls towards base_link yaw
+#   kinematic_laws.roll_heading() (+18 deg); the contact leg index then
+#   decreases by one per step, as in Fig. 12 of [1].
+
+# sizes and times live in shellbot_kinematic_laws, next to the walking gait's
+TIP_RADIAL, TIP_OPENING = kinematic_laws.TIP_RADIAL, kinematic_laws.TIP_OPENING
+TIP_PUSH_TIME, TIP_HOLD_TIME = kinematic_laws.TIP_PUSH_TIME, kinematic_laws.TIP_HOLD_TIME
+PUSH_RADIAL, PUSH_OPENING = kinematic_laws.PUSH_RADIAL, kinematic_laws.PUSH_OPENING
+PUSH_TIME, ROLL_SETTLE_TIME = kinematic_laws.PUSH_TIME, kinematic_laws.ROLL_SETTLE_TIME
+RIGHT_OPEN_TIME, RIGHT_HOLD_TIME = kinematic_laws.RIGHT_OPEN_TIME, kinematic_laws.RIGHT_HOLD_TIME
+
+
+def push_goal(leg_j, radial, opening):
+    """Shell-centre pose of a pushing shell: closed_center moved `radial` mm out, theta opened."""
+    goal = closed_center(leg_j)
+    goal[0] += radial * cos(goal[2])
+    goal[1] += radial * sin(goal[2])
+    goal[3] -= opening
+    return goal
+
+
+def kick_profile(t, move_time, hold_time):
+    """s and ds/dt of a closed -> goal -> hold -> closed move; done once t >= 2 move + hold."""
+    if t < move_time:
+        tau = t / move_time
+        return smooth(tau), smooth_rate(tau) / move_time, False
+    if t < move_time + hold_time:
+        return 1., 0., False
+    tau = min((t - move_time - hold_time) / move_time, 1.)
+    return 1. - smooth(tau), -smooth_rate(tau) / move_time, tau >= 1.
+
+
+def one_shell_moves(leg_j, goal, s, ds_dt):
+    """6 x 4 targets and velocities: every shell closed, shell leg_j a fraction s of the way to goal."""
+    targets = np.array([closed_center(j) for j in range(6)])
+    velocities = np.zeros((6, 4))
+    targets[leg_j] = targets[leg_j] + (goal - targets[leg_j]) * s
+    velocities[leg_j] = (goal - closed_center(leg_j)) * ds_dt
+    return targets, velocities
+
+
+def next_contact_leg(leg_j, direction):
+    """Leg (0-based) in contact after one step: forward (+1) decreases the index, as in Fig. 12 of [1]."""
+    return (leg_j - direction) % 6
+
+
+def roll_step_targets(contact_leg, direction, t):
+    """Shell centres and velocities at time t inside one roll step, and done.
+
+    The push shell is the one behind the motion, contact_leg + direction. It
+    moves closed -> push_goal (PUSH_TIME), holds while gravity tips the sphere
+    (ROLL_SETTLE_TIME) and comes back (PUSH_TIME), with the smooth() time law
+    so position and velocity are continuous. Centre mode (clik_index = 1).
+    """
+    push = (contact_leg + direction) % 6
+    s, ds_dt, done = kick_profile(t, PUSH_TIME, ROLL_SETTLE_TIME)
+    targets, velocities = one_shell_moves(push, push_goal(push, PUSH_RADIAL, PUSH_OPENING), s, ds_dt)
+    return targets, velocities, done
+
+
+def tip_targets(t):
+    """Not in [1]. Kick the upright sphere onto its side ([V] 01:51-01:56).
+
+    Shell ROLL_KICK_LEG opens like a petal and its tip pushes the ground below
+    the flat face; the robot falls towards the opposite sector, which becomes
+    the first contact. Returns (targets, velocities, done, contact_leg).
+    """
+    kick = kinematic_laws.ROLL_KICK_LEG
+    s, ds_dt, done = kick_profile(t, TIP_PUSH_TIME, TIP_HOLD_TIME)
+    targets, velocities = one_shell_moves(kick, push_goal(kick, TIP_RADIAL, TIP_OPENING), s, ds_dt)
+    return targets, velocities, done, (kick + 3) % 6
+
+
+def right_upper_angle(t):
+    """Not in [1]. up_angle of the upper shells while standing up ([V] ~02:12-02:16), and done.
+
+    0 -> 1 (open) in RIGHT_OPEN_TIME, hold RIGHT_HOLD_TIME, 1 -> 0 again; the
+    lower shells stay closed. up_quote stays 1, as the closing sequence left it.
+    """
+    s, _, done = kick_profile(t, RIGHT_OPEN_TIME, RIGHT_HOLD_TIME)
+    return s, done
+
+
 # bottom legs trajectories for making robot open
 def bottom_opening_tiptoes(leg_j, is_first_step, tau, q1, q1_radial):
 
@@ -377,7 +510,7 @@ def bottom_opening_tiptoes_velocities(leg_j, is_first_step, tau):
 # callback for /cmd_vel topic listener
 def on_move_update(msg):
 
-    global forward_speed_perc, lateral_speed_perc, rotation_speed_perc, is_moving
+    global forward_speed_perc, lateral_speed_perc, rotation_speed_perc, is_moving, roll_direction
     # The URDF mounts leg 1 at +60 degrees in base_link. Its analytic IK
     # describes this leg at zero degrees. Rotate the body command into IK axes.
     vx = msg.linear.x / kinematic_laws.MAX_LINEAR_MPS
@@ -388,12 +521,13 @@ def on_move_update(msg):
     lateral_speed_perc = (-sin(pi/3) * vx + cos(pi/3) * vy) / scale
     rotation_speed_perc = wz / scale
     is_moving = bool(vx or vy or wz)
+    roll_direction = int(np.sign(msg.linear.x))   # shell mode only uses the sign of the forward speed
 
 
 # callback for /mode topic listener
 def mode_update(mode_msg):
 
-    global mode
+    global mode, shell_open_request
     mode_received = mode_msg.data
 
     if mode == "hexapod" and mode_received == "shell":
@@ -401,6 +535,9 @@ def mode_update(mode_msg):
         time.sleep(3)    # time given in order the robot to stop his movements, if any
         mode = "to_shell"
     elif mode == "shell" and mode_received == "hexapod":
+        if shell_phase != "hold":
+            shell_open_request = True   # lying on the side: the shell branch stands up first (phase "right")
+            return
         print("3...2...1...")
         time.sleep(3)    # time given in order the robot to stop his movements, if any
         mode = "to_hexapod"
@@ -483,6 +620,7 @@ if __name__ == "__main__":
     rospy.Subscriber('/gazebo/model_states', ModelStates, model_pose_callback)
     #add end
 
+    mode_state_pub = rospy.Publisher('mode_state', String, queue_size = 1, latch = True)   # current mode, for mode_manager
     des_feet_pub = rospy.Publisher('des_feet_position', Float64MultiArray, queue_size = 1)
     des_feet_vel_pub = rospy.Publisher('des_feet_velocity', Float64MultiArray, queue_size = 1)
     des_upper_pos_pub = rospy.Publisher('des_upper_positions', Float64MultiArray, queue_size = 1)
@@ -503,6 +641,11 @@ if __name__ == "__main__":
     current_up_quote = 0
     current_up_angle = 0
     clik_index = 0                                      # value for choosing correct clik inversion to be performed: 0 --> bottom tips | 1 --> bottom centers
+    published_mode = None                               # last mode sent on /mode_state
+    roll_t = 0.                                         # [s] time inside the current tip / roll step / right phase
+    contact_leg = None                                  # 0-based leg whose sector touches the ground (on the side)
+    step_direction = 0                                  # direction of the roll step in progress
+    logged_phase = shell_phase                          # last phase written to the log
 
     # motion range upper legs
     z_up = h1 - r2*cos(epsilon) - xsup*cos(delta+epsilon) - ysup*sin(delta+epsilon) + sqrt(ls1**2 - ((d1+2*ysup*cos(delta+epsilon)-2*r2*sin(epsilon)-2*xsup*sin(delta+epsilon))**2)/4)
@@ -522,6 +665,10 @@ if __name__ == "__main__":
             prev_t = actual_t                                                        # previous time refreshing
             actual_t = rospy.Time.now()                                              # current time refreshing
             real_dt = (actual_t - prev_t).secs + (actual_t - prev_t).nsecs * 1.0e-9  # [s] - time elapsed in current step
+
+            if mode != published_mode:                                               # tell the rest of the graph when the mode changes
+                mode_state_pub.publish(String(data=mode))
+                published_mode = mode
             
             # ------------------------------ hexapod mode ------------------------------
             if mode == "hexapod":
@@ -923,16 +1070,47 @@ if __name__ == "__main__":
             # ------------------------------ shell mode ------------------------------
             elif mode == "shell":
 
-                # TODO(adv rolling): replace the still pose below with
-                #   targets, velocities, roll_phase = shell_roll.roll_step(
-                #       forward_speed_perc, shell_state_roll_angle, roll_phase)
-                # and keep clik_index = 1 (shell-centre CLIK).
-                # shell_state_* comes from a new /shell_state subscriber (imu_monitor.py).
+                # rolling gait, see the "shell rolling gait" section (clik_index stays 1)
+                roll_t += max(0., real_dt)
+                targets = np.array([closed_center(j) for j in range(6)])
+                velocities = np.zeros((6, 4))
 
-                # shell still positions
-                for leg_j in range(6):
-                    des_feet_position[leg_j, :] = closed_center(leg_j)
-                    des_feet_velocity[leg_j, :] = 0
+                if shell_phase == "hold":                   # upright: wait for a roll command
+                    roll_t = 0.
+                    if roll_direction != 0:
+                        shell_phase = "tip"
+
+                elif shell_phase == "tip":                  # kick onto the side
+                    targets, velocities, done, contact_leg = tip_targets(roll_t)
+                    if done:
+                        shell_phase, roll_t = "side", 0.
+
+                elif shell_phase == "side":                 # lying, shells closed
+                    roll_t = 0.
+                    if shell_open_request:
+                        shell_phase = "right"
+                    elif roll_direction != 0:
+                        shell_phase, step_direction = "roll", roll_direction
+
+                elif shell_phase == "roll":                 # one sector per step
+                    targets, velocities, done = roll_step_targets(contact_leg, step_direction, roll_t)
+                    if done:
+                        contact_leg = next_contact_leg(contact_leg, step_direction)
+                        shell_phase, roll_t = "side", 0.
+
+                elif shell_phase == "right":                # stand up, then open
+                    angle, done = right_upper_angle(roll_t)
+                    des_up_position, des_up_angle = upper_trajectories(1., angle)
+                    if done:
+                        shell_phase, roll_t, shell_open_request = "hold", 0., False
+                        contact_leg = None
+                        mode = "to_hexapod"
+
+                des_feet_position[:, :] = targets
+                des_feet_velocity[:, :] = velocities
+                if shell_phase != logged_phase:
+                    rospy.loginfo("shell phase: %s -> %s (contact leg %s)", logged_phase, shell_phase, contact_leg)
+                    logged_phase = shell_phase
 
                 des_feet_msg.data = kinematic_laws.flatten(des_feet_position)
                 des_feet_vel_msg.data = kinematic_laws.flatten(des_feet_velocity)

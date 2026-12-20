@@ -4,7 +4,8 @@
   <arg name="x" default="0"/>
   <arg name="y" default="0"/>
   <!-- <arg name="z" default="0"/> -->
-  <arg name="z" default="0.2"/>
+  <!-- standing height: the URDF zero pose is the standing pose, so nothing drops at start (was 0.2) -->
+  <arg name="z" default="0.166"/>
   <arg name="roll" default="0"/>
   <arg name="pitch" default="0"/>
   <arg name="yaw" default="0"/>
@@ -32,11 +33,15 @@
 
   <!-- push robot_description to factory and spawn robot in gazebo -->
   <!-- per far avviare la simulazione da sè, aggiungere l'arg -unpause -->
+  <!-- No -unpause: with it the joints were limp until the controllers came up (~0.5 s),
+       the robot collapsed and started about 8 deg off its heading. unpause_when_ready.py
+       starts the physics once shellbot_legs_controller is loaded (report section 6.6). -->
   <node name="urdf_spawner" pkg="gazebo_ros" type="spawn_model"
         args="-urdf -param robot_description -model shellbot
               -x $(arg x) -y $(arg y) -z $(arg z)
-              -R $(arg roll) -P $(arg pitch) -Y $(arg yaw) -unpause
+              -R $(arg roll) -P $(arg pitch) -Y $(arg yaw)
               " respawn="false" output="screen" />
+  <node name="unpause_when_ready" pkg="shellbot_pkg" type="unpause_when_ready.py" output="screen"/>
 
   <!-- We resume the logic in empty_world.launch, changing only the name of the world to be launched -->
   <include file="$(find gazebo_ros)/launch/empty_world.launch">

@@ -1,0 +1,34 @@
+<launch>
+  <!--
+    RL navigation (work package D): same robot and world as autonomous.launch, hexapod only,
+    no move_base / mode_manager. rl_nav publishes /cmd_vel straight to trajectory_handler.
+    The policy files live outside the package: copy rl/shellbot_rl to rl_path in the container.
+
+    roslaunch shellbot_pkg rl_nav.launch policy:=/opt/rl/policy_actor.npz
+    rostopic pub -1 /rl_nav/goal geometry_msgs/PoseStamped '{header: {frame_id: odom}, pose: {position: {x: 1.0, y: 0.0}, orientation: {w: 1.0}}}'
+  -->
+  <arg name="hide_gazebo" default="true"/>
+  <arg name="policy"  default="go_to_goal"/>
+  <arg name="rl_path" default="/opt/rl"/>
+  <arg name="model" default="$(find shellbot_pkg)/models/shell_robot.urdf.xacro"/>
+  <arg name="world" default="$(find shellbot_pkg)/worlds/new_world.world"/>
+
+  <rosparam file="$(find shellbot_pkg)/config/motors_number_simulated.yaml"/>
+  <include file="$(find shellbot_pkg)/launch/init_gazebo.launch">
+    <arg name="model" value="$(arg model)"/>
+    <arg name="world" value="$(arg world)"/>
+    <arg name="no_gui" value="$(arg hide_gazebo)"/>
+  </include>
+  <rosparam command="load" file="$(find shellbot_pkg)/config/joint_states.yaml" ns="shell_joint_states_controller"/>
+  <rosparam command="load" file="$(find shellbot_pkg)/config/shellbot_control_simulated.yaml" ns="shellbot_legs_controller"/>
+  <node name="shellbot_controller_spawner" pkg="controller_manager" type="spawner"
+        args="shell_joint_states_controller shellbot_legs_controller"/>
+  <node name="inverse_kinematic_server" pkg="shellbot_pkg" type="inverse_kinematic_server.py" output="screen"/>
+  <node name="trajectory_handler" pkg="shellbot_pkg" type="trajectory_handler.py" output="screen"/>
+  <node name="odom_broadcaster" pkg="shellbot_pkg" type="odom_broadcaster.py" output="screen"/>
+
+  <node name="rl_nav" pkg="shellbot_pkg" type="rl_nav.py" output="screen">
+    <param name="policy"  value="$(arg policy)"/>
+    <param name="rl_path" value="$(arg rl_path)"/>
+  </node>
+</launch>

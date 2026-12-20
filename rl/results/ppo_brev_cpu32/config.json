@@ -1,0 +1,20 @@
+{
+ "out": "/home/ubuntu/rl/train_bundle/runs/ppo_brev_cpu32",
+ "env": "mixed",
+ "total_steps": 60000000,
+ "n_envs": 32,
+ "n_steps": 512,
+ "batch_size": 4096,
+ "lr": 0.0003,
+ "gamma": 0.995,
+ "ent_coef": 0.003,
+ "net": "256,256",
+ "seed": 0,
+ "ckpt_every": 2000000,
+ "eval_every": 4000000,
+ "eval_n": 50,
+ "max_minutes": 100.0,
+ "upload_every_min": 20.0,
+ "torch_threads": 4,
+ "dummy": false
+}

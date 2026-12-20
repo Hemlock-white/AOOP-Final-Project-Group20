@@ -1,0 +1,38 @@
+{
+ "go_to_goal": {
+  "known": {
+   "n": 50,
+   "success_rate": 0.48,
+   "collision_rate": 0.52,
+   "timeout_rate": 0.0,
+   "mean_time_success": 54.604166666666664,
+   "mean_path_success": 2.041706592524953
+  },
+  "random": {
+   "n": 50,
+   "success_rate": 0.56,
+   "collision_rate": 0.44,
+   "timeout_rate": 0.0,
+   "mean_time_success": 68.78571428571429,
+   "mean_path_success": 2.73409882939798
+  }
+ },
+ "potential_field": {
+  "known": {
+   "n": 50,
+   "success_rate": 0.52,
+   "collision_rate": 0.0,
+   "timeout_rate": 0.48,
+   "mean_time_success": 94.9423076923077,
+   "mean_path_success": 3.1108636705200685
+  },
+  "random": {
+   "n": 50,
+   "success_rate": 0.34,
+   "collision_rate": 0.0,
+   "timeout_rate": 0.66,
+   "mean_time_success": 96.55882352941177,
+   "mean_path_success": 3.282090745007515
+  }
+ }
+}

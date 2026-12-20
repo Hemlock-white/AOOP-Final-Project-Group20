@@ -1,0 +1,11 @@
+{"steps": 2000000, "wall_s": 752.8, "episodes": 11037, "ep_rew": 25.866056942000004, "ep_len": 169.2335, "success": 0.7295, "collision": 0.2665, "fps": 2656.6}
+{"steps": 4000000, "wall_s": 1516.6, "episodes": 13678, "ep_rew": 28.6120572505, "ep_len": 177.34, "success": 0.7945, "collision": 0.198, "fps": 2637.5}
+{"steps": 4000000, "eval": {"known": {"n": 50, "success_rate": 0.74, "collision_rate": 0.26, "timeout_rate": 0.0, "mean_time_success": 65.33783783783784, "mean_path_success": 2.918424994251397}, "random": {"n": 50, "success_rate": 0.76, "collision_rate": 0.24, "timeout_rate": 0.0, "mean_time_success": 71.90789473684211, "mean_path_success": 3.316230072477826}}}
+{"steps": 6000000, "wall_s": 2294.6, "episodes": 13785, "ep_rew": 30.1740518745, "ep_len": 170.0025, "success": 0.8245, "collision": 0.173, "fps": 2614.8}
+{"steps": 8000000, "wall_s": 3058.4, "episodes": 14133, "ep_rew": 30.7142273115, "ep_len": 165.638, "success": 0.841, "collision": 0.1565, "fps": 2615.7}
+{"steps": 8000000, "eval": {"known": {"n": 50, "success_rate": 0.84, "collision_rate": 0.16, "timeout_rate": 0.0, "mean_time_success": 68.13095238095238, "mean_path_success": 3.1261343011986225}, "random": {"n": 50, "success_rate": 0.78, "collision_rate": 0.22, "timeout_rate": 0.0, "mean_time_success": 70.52564102564102, "mean_path_success": 3.2927022618118067}}}
+{"steps": 10000000, "wall_s": 3845.3, "episodes": 14602, "ep_rew": 29.781719168000002, "ep_len": 153.055, "success": 0.826, "collision": 0.1725, "fps": 2600.6}
+{"steps": 12000000, "wall_s": 4615.1, "episodes": 14928, "ep_rew": 30.692614383, "ep_len": 153.002, "success": 0.837, "collision": 0.1595, "fps": 2600.2}
+{"steps": 12000000, "eval": {"known": {"n": 50, "success_rate": 0.88, "collision_rate": 0.12, "timeout_rate": 0.0, "mean_time_success": 67.61363636363636, "mean_path_success": 3.1202810492718296}, "random": {"n": 50, "success_rate": 0.84, "collision_rate": 0.16, "timeout_rate": 0.0, "mean_time_success": 69.33333333333333, "mean_path_success": 3.2334019761319475}}}
+{"steps": 14000000, "wall_s": 5403.3, "episodes": 15031, "ep_rew": 31.6419989135, "ep_len": 151.3915, "success": 0.8505, "collision": 0.147, "fps": 2591.0}
+{"steps": 15532704, "wall_s": 6000.0, "episodes": 12314, "ep_rew": 31.800155002, "ep_len": 148.592, "success": 0.8695, "collision": 0.1285, "fps": 2588.8}

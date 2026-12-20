@@ -7,7 +7,7 @@ Needs autonomous.launch (auto_switch:=false: hexapod only) for movebase, or rl_n
 Per task: the standing robot is placed at the start with set_model_state (set-up only, nothing moves
 it during the run), waits 4 s, then gets the goal. Logged from Gazebo ground truth at 10 Hz:
 time until the method reports done (move_base result / rl_nav 'reached') or timeout, path length,
-final distance to goal, minimum clearance of the body centre to occupied map cells (packaged map),
+final distance to goal, t_reach025 (first time within 0.25 m), minimum clearance of the body centre to occupied map cells (packaged map),
 max tilt. success = method done and ground-truth distance < 0.30 m.
 'contact' = minimum clearance < 0.27 m (the feet stand 0.27 m from the centre, so a leg reached a wall);
 this is a proxy, Gazebo contacts are not logged.
@@ -124,6 +124,7 @@ def main():
             ps.pose.orientation.w = 1.0
             rl_goal.publish(ps)
         path, minclear, maxtilt = 0.0, float('inf'), 0.0
+        t_reach = None   # first time the ground truth is within 0.25 m of the goal (same rule for both methods)
         last = state['pose']
         status = 'timeout'
         r = rospy.Rate(10)
@@ -135,6 +136,8 @@ def main():
             minclear = min(minclear, m.clearance(p[0], p[1]))
             maxtilt = max(maxtilt, state['tilt'])
             el = rospy.get_time() - t0
+            if t_reach is None and math.hypot(gx - p[0], gy - p[1]) < 0.25:
+                t_reach = round(el, 1)
             if client:
                 s = client.get_state()
                 if s == GoalStatus.SUCCEEDED:
@@ -153,7 +156,7 @@ def main():
         rec = dict(t, method=method, status=status, success=bool(status == 'reached' and dist < 0.30),
                    time=round(el, 1), path=round(path, 3), final_dist=round(dist, 3),
                    min_clearance=round(float(minclear), 3), contact=bool(minclear < 0.27),
-                   max_tilt=round(maxtilt, 1), start_actual=[round(v, 3) for v in p0],
+                   max_tilt=round(maxtilt, 1), t_reach025=t_reach, start_actual=[round(v, 3) for v in p0],
                    wall_s=round(time.time() - w0, 1), timeout=round(timeout, 1))
         out.write(json.dumps(rec) + '\n')
         out.flush()

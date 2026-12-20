@@ -4,3 +4,4 @@ runs/
 train_bundle/runs/
 train_bundle/.venv/
 *.tgz
+train_bundle/runs_hf/

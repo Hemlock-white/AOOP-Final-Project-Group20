@@ -1,22 +1,26 @@
-# Obstacle source for the real (simulated) LiDAR.
-# autonomous.launch loads this AFTER costmap_common_params.yaml, so these
-# keys override the old /fake_sensor source for both costmaps.
+# Obstacle source for the simulated LiDAR (work package A).
+# autonomous.launch loads this file into move_base/global_costmap and
+# move_base/local_costmap AFTER costmap_common_params.yaml, so these keys
+# replace the old /fake_sensor source.
 #
-#   Gazebo ray sensor -> /scan (LaserScan) -> costmap obstacle layer
+#   Gazebo ray sensor -> /scan (LaserScan, frame lidar_link) -> obstacle layer
 #   marking : put obstacles where beams hit
 #   clearing: erase cells the beams pass through
 #
-# TODO: confirm sensor_frame matches <frameName> in sensors.urdf.xacro.
+# Why the same block twice
+#   global_costmap lists its plugins, so its obstacle layer reads the
+#   "obstacle_layer/" namespace. local_costmap uses the old style (no plugin
+#   list): costmap_2d copies the top-level keys into its obstacle layer.
+#
+# min_obstacle_height 0.05: in shell mode the LiDAR turns with the sphere and
+# some beams hit the floor; those points (z ~ 0) are dropped here.
+# The LiDAR sits ~0.46 m high when walking, so real obstacles pass.
 
 observation_sources: scan
-scan: {
-  sensor_frame: lidar_link,
-  data_type: LaserScan,
-  topic: /scan,
-  marking: true,
-  clearing: true,
-  min_obstacle_height: 0.0,
-  max_obstacle_height: 1.0,
-  obstacle_range: 2.5,
-  raytrace_range: 3.0
-}
+scan: {sensor_frame: lidar_link, data_type: LaserScan, topic: /scan, marking: true, clearing: true,
+       min_obstacle_height: 0.05, max_obstacle_height: 1.0, obstacle_range: 2.5, raytrace_range: 3.0}
+
+obstacle_layer:
+  observation_sources: scan
+  scan: {sensor_frame: lidar_link, data_type: LaserScan, topic: /scan, marking: true, clearing: true,
+         min_obstacle_height: 0.05, max_obstacle_height: 1.0, obstacle_range: 2.5, raytrace_range: 3.0}

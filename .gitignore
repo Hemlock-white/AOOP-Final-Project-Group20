@@ -43,3 +43,7 @@ docker/.docker_build_cache/
 
 # Large binary files（STL 可保留，但 zip 不建議 track）
 *.zip
+
+# IL (ml/): venv (may be a symlink) and regenerable data
+ml/.venv
+ml/data/

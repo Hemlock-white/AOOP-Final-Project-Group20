@@ -1,4 +1,4 @@
 data/
-reports/
-results/
 checkpoints/
+results/*.npz
+.venv

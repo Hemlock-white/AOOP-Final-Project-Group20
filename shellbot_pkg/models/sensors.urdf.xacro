@@ -1,45 +1,119 @@
 <?xml version="1.0"?>
 <!--
   Simulated sensors for ShellBot: 2D LiDAR + IMU.
-
-  Included by shell_robot.urdf.xacro (TODO: add the include line there
-  once the blocks below are filled in, so the current robot keeps working).
+  Included by shell_robot.urdf.xacro.
 
   Data flow
     lidar_link  - libgazebo_ros_laser.so      -> /scan  (sensor_msgs/LaserScan)
-                  -> nav_pkg costmap obstacle layer (costmap_scan_params.yaml)
+                  -> move_base costmap obstacle layer (nav_pkg/config/costmap_scan_params.yaml)
     imu_link    - libgazebo_ros_imu_sensor.so -> /imu   (sensor_msgs/Imu)
                   -> imu_monitor.py -> /shell_state
 
-  Decide while vibe coding
-    * Which link do they hang on? base_link keeps its yaw in shell mode?
-      Check in Gazebo whether base_link tumbles when the sphere rolls.
-      If it does: LiDAR is ignored in ROLL (mode_manager), and a second
-      IMU on a shell link measures the roll.
+  Both links hang on base_link with fixed joints. Gazebo merges them into
+  base_link (fixed-joint lumping) and keeps the sensors at the right offset.
+  robot_state_publisher still publishes base_link -> lidar_link / imu_link on tf,
+  which the costmap needs to place the scan points.
+
+  In shell mode base_link turns with the sphere. The IMU is meant to see that
+  (it measures the roll). The LiDAR then scans a tilted plane: its ground hits
+  are removed by min_obstacle_height in costmap_scan_params.yaml.
+
+  The links have a visual only, no collision: lidar_link sits above the
+  closed sphere (radius 0.165 m) and must not touch the ground while rolling.
 -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
 
   <!-- ===================== LiDAR ===================== -->
-  <xacro:property name="lidar_z"       value="0.20"/>  <!-- [m] above base_link -->
+  <xacro:property name="lidar_z"       value="0.30"/>  <!-- [m] above base_link; 0.20 hits the open upper shells -->
   <xacro:property name="lidar_rate"    value="10"/>    <!-- [Hz] -->
   <xacro:property name="lidar_samples" value="360"/>   <!-- 1 deg resolution -->
   <xacro:property name="lidar_min"     value="0.10"/>  <!-- [m] -->
   <xacro:property name="lidar_max"     value="5.0"/>   <!-- [m] -->
+  <xacro:property name="lidar_noise"   value="0.01"/>  <!-- [m] gaussian std -->
 
-  <!-- TODO: <link name="lidar_link"> + fixed <joint> to base_link at lidar_z -->
-  <!-- TODO: <gazebo reference="lidar_link"><sensor type="ray"> ...
-             <plugin filename="libgazebo_ros_laser.so">
-               <topicName>/scan</topicName><frameName>lidar_link</frameName>
-             </plugin></sensor></gazebo> -->
+  <link name="lidar_link">
+    <inertial>
+      <mass value="0.01"/>
+      <origin xyz="0 0 0"/>
+      <inertia ixx="1e-6" ixy="0" ixz="0" iyy="1e-6" iyz="0" izz="1e-6"/>
+    </inertial>
+    <visual>
+      <geometry><cylinder radius="0.025" length="0.03"/></geometry>
+    </visual>
+  </link>
+
+  <joint name="lidar_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="lidar_link"/>
+    <origin xyz="0 0 ${lidar_z}" rpy="0 0 0"/>
+  </joint>
+
+  <gazebo reference="lidar_link">
+    <sensor type="ray" name="lidar">
+      <always_on>true</always_on>
+      <update_rate>${lidar_rate}</update_rate>
+      <visualize>false</visualize>
+      <ray>
+        <scan>
+          <horizontal>
+            <samples>${lidar_samples}</samples>
+            <resolution>1</resolution>
+            <min_angle>${-pi}</min_angle>
+            <max_angle>${pi}</max_angle>
+          </horizontal>
+        </scan>
+        <range>
+          <min>${lidar_min}</min>
+          <max>${lidar_max}</max>
+          <resolution>0.01</resolution>
+        </range>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>${lidar_noise}</stddev>
+        </noise>
+      </ray>
+      <plugin name="lidar_plugin" filename="libgazebo_ros_laser.so">
+        <topicName>/scan</topicName>
+        <frameName>lidar_link</frameName>
+      </plugin>
+    </sensor>
+  </gazebo>
 
   <!-- ====================== IMU ====================== -->
   <xacro:property name="imu_rate"  value="100"/>    <!-- [Hz] -->
-  <xacro:property name="imu_noise" value="0.005"/>  <!-- gaussian std -->
+  <xacro:property name="imu_noise" value="0.005"/>  <!-- gaussian std, rad/s and m/s^2 -->
 
-  <!-- TODO: <link name="imu_link"> + fixed <joint> -->
-  <!-- TODO: <gazebo reference="imu_link"><sensor type="imu"> ...
-             <plugin filename="libgazebo_ros_imu_sensor.so">
-               <topicName>/imu</topicName><frameName>imu_link</frameName>
-             </plugin></sensor></gazebo> -->
+  <link name="imu_link">
+    <inertial>
+      <mass value="0.005"/>
+      <origin xyz="0 0 0"/>
+      <inertia ixx="1e-7" ixy="0" ixz="0" iyy="1e-7" iyz="0" izz="1e-7"/>
+    </inertial>
+  </link>
+
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="imu_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <gazebo reference="imu_link">
+    <gravity>true</gravity>
+    <sensor type="imu" name="imu">
+      <always_on>true</always_on>
+      <update_rate>${imu_rate}</update_rate>
+      <plugin name="imu_plugin" filename="libgazebo_ros_imu_sensor.so">
+        <topicName>/imu</topicName>
+        <bodyName>imu_link</bodyName>
+        <frameName>imu_link</frameName>
+        <updateRateHZ>${imu_rate}</updateRateHZ>
+        <gaussianNoise>${imu_noise}</gaussianNoise>
+        <xyzOffset>0 0 0</xyzOffset>
+        <rpyOffset>0 0 0</rpyOffset>
+        <initialOrientationAsReference>false</initialOrientationAsReference>
+      </plugin>
+    </sensor>
+  </gazebo>
 
 </robot>

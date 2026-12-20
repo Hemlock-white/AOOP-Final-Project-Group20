@@ -174,6 +174,25 @@ Copies of the files only (`hold_pose.py`, `effort_log.py`, torque-level URDF cop
 
 More torque does not tip the robot onto its side (the shells' reach limits the tilt to about 40°), and a prop holds it there at any level. Gazebo has no torque-speed curve, so the higher rows are optimistic. The bottleneck is the transition from upright to the side.
 
+## Flat bottom and ideal-sphere test (21 Dec 2026)
+
+Copies of the files only; scripts in `test/sim/` (`roll_side.py`, `tilt_profile.py`, `round_cap.py`, `lift.py`, `still.py`).
+
+- Placed on its side (tip skipped), the robot rights itself in the first roll step; with a prop it stays down, but no push moved it to the next sector.
+- Chassis mass up 25/51/75 mm (COM 9.7/2.9 mm below, 3.6 mm above the lower-shell centre): stays on its side (~65°), but kick 1 shell still 0.4°, gait 0.
+- The closed robot stands on a ring of ~51 mm radius (shell tips; the cap within 15° of the pole is ~9 mm recessed). Starting torque to tip ≈ 1.7 N·m, independent of COM height.
+- Rounded shell mesh fails in Gazebo: closing ends at the flat-bottom height, and q3 cannot carry the weight near the pole (two q3 saturate even at 2.05 N·m).
+- Ideal sphere collision on the chassis (r 0.168 m, load on the body), half-stall torque:
+
+| Test | flat bottom | ideal sphere | ideal sphere, COM centred |
+|---|---|---|---|
+| kick 1 shell | 0.4° | 18.4° | 28.9° |
+| kick 3 shells | 33.5° | 36.0° | 68.2° |
+| released at 90° | 13.7° | 15.7° | 4.5° then 62.5° |
+| gait 20 s | 0.3 cm | 2.2 cm | 2.73 m, uncontrolled (2.31 m backwards, 1.45 m sideways, ends lying at 128°) |
+
+Next: body-borne round bottom + higher closing end + centred mass, then closed-loop (IMU-chosen) pushes; ODE has no rolling resistance, so the 2.73 m is optimistic.
+
 ## Results kept from the first round
 
 * **IMU** ✅ `/imu` 100 Hz, `/shell_state` 50 Hz; `settled` = 1 standing, 0 rolling or morphing

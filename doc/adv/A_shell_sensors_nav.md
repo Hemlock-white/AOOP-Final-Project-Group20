@@ -4,7 +4,9 @@ Branch: `adv/shell-sensors-nav` (from `main`).
 Proposal: `../../../ShellBot_兩天進階提案.md`, sections 2 and 6. Report draft: `../../../ShellBot_Advanced_Report_Draft.md`.
 Status (19 Dec 2026): LiDAR, IMU and the mode manager work in Gazebo. The shell-push
 gait is re-planned from the literature and the MorpHex video, and implemented (step 5,
-open loop). **Not tested in Gazebo yet**; tests with / without the IMU come next.
+open loop). Gazebo tests (19 Dec, below): the gait runs as designed, but **the closed robot
+does not tip onto its side**. It is a roly-poly (mass centre 22.9 mm below the sphere centre),
+so the rolling of [1] does not apply as is. A decision on the next gait is needed.
 
 ## Files
 
@@ -64,7 +66,9 @@ mass centre (+4.8 N·m). CLIK lag at 1.5 s per push: 6.6 mm. No dynamics or cont
 3. ✅ Structure and docstrings.
 4. ✅ Report back.
 5. ✅ Implement the gait (open loop) and the kinematic check.
-6. ⏳ Tests in Gazebo with and without the IMU; IMU version of the contact leg; navigation tests.
+6. ✅ Gazebo tests of the gait, without and with the IMU (results below). It does not roll.
+7. ✅ ALIGNING checked in the autonomous pipeline (works; heading lost while morphing).
+8. ⏳ Decide how to move the roly-poly sphere and whether to fix the closing / idle spin; then the IMU contact leg and the full navigation test.
 
 ## How to run (current state)
 
@@ -75,10 +79,83 @@ roslaunch shellbot_pkg autonomous.launch use_imu:=false        # no imu_monitor,
 python -m pytest shellbot_pkg/test -q
 ```
 
-In shell mode, a forward `/cmd_vel` makes the robot tip onto its side and roll one sector per
-4 s step; `/mode hexapod` on the side stands it up first. Untested in Gazebo.
+In shell mode, a forward `/cmd_vel` runs tip and the roll steps, and `/mode hexapod` runs the
+stand-up first; in Gazebo the robot leans and comes back upright instead of rolling (see tests).
 Container note: `roslaunch`/`xacro` need the system `defusedxml`, the nodes need conda's
 `scipy`; with conda first in `PATH`, add `/usr/lib/python3/dist-packages` to the end of `PYTHONPATH`.
+
+## Gazebo tests of the gait (19 Dec 2026)
+
+Setup: `roslaunch shellbot_pkg gait_test.launch [use_imu:=true]` (no navigation), world
+`worlds/flat.world` (gravity on, step 0.001 s as `new_world.world`, real-time factor 0.98).
+Tools in `shellbot_pkg/test/sim/`. Distances from Gazebo ground truth, not odometry.
+The first run used `empty.world`, whose gravity is **0**: the robot floated and nothing it did
+could move it. Those numbers are discarded.
+
+| Test | Result |
+|---|---|
+| T0 kinematic check in the container | same numbers as offline; unit tests 2/2 pass (pytest is not installed in the image: run with a small shim) |
+| T1 whole gait, no IMU, 20 s forward | phases in order: hold → tip → side → roll ×n → right → `to_hexapod`; opens back to hexapod fine. Net 9.1 cm, of which −4.8 cm along the rolling direction: **no rolling** |
+| T3 whole gait, with IMU | same; `/shell_state` publishes (tilt, settled). Net 8.5 cm, −6.6 cm along: **no rolling** |
+| kick, shell 6, 0.4 rad + 10 mm | max tilt 21.5°, stays leaning at 20° |
+| kick, shells 1, 5, 6, fast (0.3 s) | max 35–37°; while held it leans stably at 24.6°; back upright when the shells close |
+| kick + opposite shells pulled in 10 mm | max 36.9°, back upright |
+| closed robot placed at 90° (measurement only) | back upright in 2.5 s |
+| mass centre (`com.py`) | 3.758 kg; **22.9 mm below** the centre of the sphere fitted to the shells (r = 156.7 mm). Lower shells 0.912 kg at −82 mm, lower-leg links 0.90 kg at −32 mm, upper shells 0.798 kg at +21 mm, body 1.007 kg at −3 mm |
+| closed robot under its weight | lower shells pushed ~39 mm out, θ +0.34 rad; q3 / q4 motors at their limits (0.88 / 0.74 N·m) |
+| closed robot, nothing commanded (`yaw_idle.py`) | joints chatter (up to 10 rad/s) and the robot spins ~20°/s. **Same on `main`**: a baseline problem, not from this branch |
+
+What it means:
+- [1] assumes the mass centre at the sphere centre, so lying on the side is neutral and a small
+  push rolls it. ShellBot is bottom-heavy (all lower-leg drives are in the lower half): on its
+  side gravity pulls it back upright with ~3.758·9.81·0.0229 ≈ 0.84 N·m. That is also why
+  1 N·m did not tip it and 2.5 N·m did (first round).
+- The offline check put the mass centre near the sphere centre (−6.1 vs −7.3 mm): its shell
+  centroid approximation and the rigid closed shape were wrong. It was necessary, not sufficient.
+- The upper-shell inertial origin (+21 mm) looks low for a half shell (≈ +78 mm expected); even
+  corrected, the mass centre stays ~11 mm low.
+- The idle spin makes the heading chosen by ALIGNING drift while the robot is closed.
+
+ALIGNING (`roslaunch shellbot_pkg autonomous.launch hide_gazebo:=true rviz:=false [use_imu:=…]`,
+goal (3.5, 0.3), `test/sim/align_probe.py`; error = path heading − (yaw + 18°), map frame):
+
+| Run | ALIGNING | error when closing starts | error at ROLL start |
+|---|---|---|---|
+| no IMU, start near the path | passes at once | 1.1° | −105° |
+| with IMU, start near the path | passes at once | −2.9° | −75° |
+| no IMU, start yaw set to 90° (set-up only) | turns −103° → 1.4° in 6.5 s | 1.4° | −106° |
+
+ALIGNING itself works; the heading it sets is lost during the 20 s of `to_shell` (the same spin
+as the idle closed robot). In ROLL the robot moved 5–9 cm in 75 s, so the walk → roll → walk
+navigation test cannot pass yet.
+
+Open decisions (not implemented): which shell locomotion suits a roly-poly (e.g. leaning on a
+kickstand of shells, rocking), whether to check the URDF inertials, whether to fix the closed-pose
+chatter first.
+
+## Yaw fix and re-test (20 Dec 2026)
+
+Three separate yaw sources, all present on `main` (full argument: report §6.6):
+
+| Source | When | Cause | Change |
+|---|---|---|---|
+| Limp start | first 0.5 s | spawned at z 0.2 with `-unpause`; joints limp until the controllers load, robot collapses, legs 2 and 5 swing on q1 | `init_gazebo.launch`: z 0.166, no `-unpause`; new node `unpause_when_ready.py` unpauses once `shellbot_legs_controller` is loaded |
+| Bang-bang chatter | always | PID p = 10000 against 0.74–0.88 N·m limits saturates at ~0.1 mrad; asymmetric q1 vibration yaws the body | `shellbot_control_simulated.yaml`: p = 300, d = 0.1 |
+| Closing fan | closing step 1 | all six planted feet moved round the body by ~0.7·q1 | `mode_manager.py`: ALIGNING aims `MORPH_YAW` = 72° short of the path |
+
+| Check | Before | After |
+|---|---|---|
+| start-up yaw | −7.8° | −0.4° |
+| hexapod idle | −0.7°/s | 0.0° (3 runs) |
+| walk 20 s | 44 mm sideways, −2.1° | 3–7 mm, ±0.6° |
+| closed idle 20 s | 68° turn | 0.0° (3 runs) |
+| closing yaw (`morph_yaw.py 5`) | | +72.2° ± 1.1°, opening −77.7° |
+| ALIGNING error at ROLL start | −75…−106° | +4.0°, −6.4° |
+| gait 20 s rolling | 8–9 cm | 0.3 cm |
+| kick 1 / 3 / retract shells | 21.7 / 37.2 / 49.9° | 0.1 / 35.4 / 37.1° (stays 15.1°) |
+| released at 90° | upright in 2.5 s | 13° in one run, upright in 3.5 s in another |
+
+The earlier gait displacement and the single-shell tilt came from the chatter. q3 saturates at 0.88 N·m when one shell pushes. An IK that integrates from its previous command (tried on a copy only) did not change this, so the IK was left as is.
 
 ## Results kept from the first round
 

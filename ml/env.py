@@ -122,8 +122,9 @@ class GridNavEnv(ABC):
     """Base environment. Subclasses decide what the robot knows (the belief map)."""
 
     def __init__(self, table=None, fail_penalty=DEFAULT_FAIL_PENALTY, max_steps=None,
-                 fail_mode="end"):
+                 fail_mode="end", draw_falls=True):
         self.table = table or SpeedTable.load()
+        self.draw_falls = draw_falls     # False: no fall events (demonstration videos)
         self.fail_penalty = fail_penalty
         self.max_steps = max_steps
         if fail_mode not in ("end", "penalty"):
@@ -168,7 +169,7 @@ class GridNavEnv(ABC):
             self.style = new_style
             self.t += dt
             info["hazard"] = hz
-            if self.rng.random() < -np.expm1(-hz):
+            if self.rng.random() < -np.expm1(-hz) and self.draw_falls:
                 if self.fail_mode == "end":
                     self.done = True
                     info["fail"] = "fall"

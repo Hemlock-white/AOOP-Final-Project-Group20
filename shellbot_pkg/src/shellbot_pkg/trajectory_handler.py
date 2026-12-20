@@ -10,6 +10,10 @@ try:
     import shellbot_kinematic_laws as kinematic_laws
 except ImportError:
     from shellbot_pkg import shellbot_kinematic_laws as kinematic_laws
+try:
+    import gait_styles
+except ImportError:
+    from shellbot_pkg import gait_styles
 from geometry_msgs.msg import Twist
 from std_msgs.msg import Float64MultiArray, MultiArrayDimension, String, Float64
 from shellbot_pkg.msg import Pose
@@ -33,6 +37,13 @@ is_moving = False
 gait_state = 0.             # rest: 0 | step right: 1 | step left: -1
 upper_legs_state = 0.       # up: 0 | down: 1
 tau = 0.                    # normalized step time [0,1]; module-level so on_move_update callback can read it
+
+# gait styles (Strategy, gait_styles.py): /gait_style selects one, applied only at a gait-cycle boundary
+style_selector = gait_styles.GaitStyleSelector()
+NORMAL_STYLE = gait_styles.STYLES['normal']
+last_cmd = (0., 0., 0.)     # last /cmd_vel (vx, vy, wz); fractions are recomputed when the style changes
+body_dz = 0.                # [mm] body raise applied to the rest pose; ramps to the active style's value
+BODY_DZ_RATE = 20.          # [mm/s] ramp of the body height while standing
 
 # upper coordinates initialization
 up_quote = 1.
@@ -125,22 +136,25 @@ shell_open_request = False   # /mode "hexapod" arrived while lying on the side: 
 # boolean value for commands enabling
 # enable_commands = True
 
-def gait_endpoint(leg, support, forward, lateral, turn):
+def gait_endpoint(leg, support, forward, lateral, turn, style=NORMAL_STYLE):
     # A stance foot moves opposite to the commanded body translation and yaw.
+    # style: gait_styles.GaitStyle (normal = FW_MAX_DIST, MAX_ROT, height of the original gait)
     sign = -1 if support else 1
-    angle = (leg - 1) * pi / 3 + sign * MAX_ROT * turn
-    x = dist * cos(angle) - l_23_z * sin(angle) + sign * FW_MAX_DIST * forward
-    y = dist * sin(angle) + l_23_z * cos(angle) + sign * LAT_MAX_DIST * lateral
-    return np.array([x, y, height + x * tan(theta) + y * tan(psi)])
+    angle = (leg - 1) * pi / 3 + sign * style.turn_half_rad * turn
+    x = dist * cos(angle) - l_23_z * sin(angle) + sign * style.stride_half_mm * forward
+    y = dist * sin(angle) + l_23_z * cos(angle) + sign * style.stride_half_mm * lateral
+    return np.array([x, y, height - style.body_dz_mm + x * tan(theta) + y * tan(psi)])
 
 
-def gait_sample(start, end, swing, phase):
+def gait_sample(start, end, swing, phase, style=NORMAL_STYLE):
+    # style: step time and foot lift (normal = GAIT_STEP_TIME, Z_STEP_RAISE)
+    step_time, z_raise = style.step_time, style.z_raise_mm
     delta = end - start
     position = start + smooth(phase) * delta
-    velocity = smooth_rate(phase) * delta / GAIT_STEP_TIME
+    velocity = smooth_rate(phase) * delta / step_time
     if swing:
-        position[2] += Z_STEP_RAISE * sin(pi * phase)**2
-        velocity[2] += Z_STEP_RAISE * pi * sin(2 * pi * phase) / GAIT_STEP_TIME
+        position[2] += z_raise * sin(pi * phase)**2
+        velocity[2] += z_raise * pi * sin(2 * pi * phase) / step_time
     return position, velocity
 
 
@@ -510,18 +524,29 @@ def bottom_opening_tiptoes_velocities(leg_j, is_first_step, tau):
 # callback for /cmd_vel topic listener
 def on_move_update(msg):
 
-    global forward_speed_perc, lateral_speed_perc, rotation_speed_perc, is_moving, roll_direction
+    global is_moving, roll_direction, last_cmd
+    last_cmd = (msg.linear.x, msg.linear.y, msg.angular.z)
+    update_speed_fractions()
+    is_moving = bool(msg.linear.x or msg.linear.y or msg.angular.z)
+    roll_direction = int(np.sign(msg.linear.x))   # shell mode only uses the sign of the forward speed
+
+
+def update_speed_fractions():
+    # last /cmd_vel -> fractions of the active style's full stride (normal: MAX_LINEAR_MPS, MAX_YAW_RAD_S)
+    global forward_speed_perc, lateral_speed_perc, rotation_speed_perc
     # The URDF mounts leg 1 at +60 degrees in base_link. Its analytic IK
     # describes this leg at zero degrees. Rotate the body command into IK axes.
-    vx = msg.linear.x / kinematic_laws.MAX_LINEAR_MPS
-    vy = msg.linear.y / kinematic_laws.MAX_LINEAR_MPS
-    wz = msg.angular.z / kinematic_laws.MAX_YAW_RAD_S
-    scale = max(1., np.hypot(vx, vy) + abs(wz))
-    forward_speed_perc = (cos(pi/3) * vx + sin(pi/3) * vy) / scale
-    lateral_speed_perc = (-sin(pi/3) * vx + cos(pi/3) * vy) / scale
-    rotation_speed_perc = wz / scale
-    is_moving = bool(vx or vy or wz)
-    roll_direction = int(np.sign(msg.linear.x))   # shell mode only uses the sign of the forward speed
+    vx, vy, wz = style_selector.active.speed_fractions(*last_cmd)
+    forward_speed_perc = cos(pi/3) * vx + sin(pi/3) * vy
+    lateral_speed_perc = -sin(pi/3) * vx + cos(pi/3) * vy
+    rotation_speed_perc = wz
+
+
+# callback for /gait_style topic listener: fast | normal | steady | careful
+def gait_style_update(msg):
+    if not style_selector.request(msg.data):
+        rospy.logwarn("trajectory_handler: unknown gait style '%s' (known: %s)"
+                      % (msg.data, ', '.join(gait_styles.STYLE_ORDER)))
 
 
 # callback for /mode topic listener
@@ -531,6 +556,7 @@ def mode_update(mode_msg):
     mode_received = mode_msg.data
 
     if mode == "hexapod" and mode_received == "shell":
+        style_selector.request('normal')   # the closing procedure starts from the normal stance height
         print("3...2...1...")
         time.sleep(3)    # time given in order the robot to stop his movements, if any
         mode = "to_shell"
@@ -610,6 +636,7 @@ if __name__ == "__main__":
     rospy.init_node('trajectory_handler', anonymous = False)
     
     rospy.Subscriber('cmd_vel', Twist, on_move_update)
+    rospy.Subscriber('gait_style', String, gait_style_update)
     rospy.Subscriber('mode', String, mode_update)
     rospy.Subscriber('actual_feet', Float64MultiArray, actual_feet_update)
     rospy.Subscriber('des_pose', Pose, pose_update)
@@ -621,6 +648,8 @@ if __name__ == "__main__":
     #add end
 
     mode_state_pub = rospy.Publisher('mode_state', String, queue_size = 1, latch = True)   # current mode, for mode_manager
+    style_state_pub = rospy.Publisher('gait_style_state', String, queue_size = 1, latch = True)   # active gait style
+    style_state_pub.publish(String(data=style_selector.active.name))
     des_feet_pub = rospy.Publisher('des_feet_position', Float64MultiArray, queue_size = 1)
     des_feet_vel_pub = rospy.Publisher('des_feet_velocity', Float64MultiArray, queue_size = 1)
     des_upper_pos_pub = rospy.Publisher('des_upper_positions', Float64MultiArray, queue_size = 1)
@@ -676,12 +705,19 @@ if __name__ == "__main__":
                 # rest condition
                 if gait_state == 0 and (not is_moving or actual_feet is None):
 
+                    if style_selector.apply_pending() is not None:     # standing still is a cycle boundary
+                        update_speed_fractions()
+                        style_state_pub.publish(String(data=style_selector.active.name))
+                        rospy.loginfo("gait style -> %r" % style_selector.active)
+                    dz_goal = style_selector.active.body_dz_mm         # ramp the body height while standing
+                    body_dz += np.clip(dz_goal - body_dz, -BODY_DZ_RATE * max(0., real_dt), BODY_DZ_RATE * max(0., real_dt))
+
                     for leg_j in range(1, 7):
 
                         # still robot trajectories
                         x_still = dist * cos(2*(leg_j-1)*pi/6) - l_23_z * sin(2*(leg_j-1)*pi/6)
                         y_still = l_23_z * cos(2*(leg_j-1)*pi/6) + dist * sin(2*(leg_j-1)*pi/6)
-                        z_still = height + x_still * tan(theta) + y_still * tan(psi)
+                        z_still = height - body_dz + x_still * tan(theta) + y_still * tan(psi)
 
                         des_feet_position[(leg_j-1),0:3] = np.array([x_still, y_still, z_still])    # fills des_feet_position with rest conditions
                         des_feet_velocity[(leg_j-1),0:3] = np.array([0, 0, 0])                      # fills des_feet_velocity with rest conditions
@@ -691,6 +727,11 @@ if __name__ == "__main__":
                 # general moving in hexapod mode
                 else:
                     if tau == 0.:
+                        if style_selector.apply_pending() is not None:     # switch styles between steps only
+                            update_speed_fractions()
+                            style_state_pub.publish(String(data=style_selector.active.name))
+                            rospy.loginfo("gait style -> %r" % style_selector.active)
+                        style = style_selector.active                      # fixed for the whole step
                         if gait_state == 0:
                             gait_state = 1
                             desired_yaw = current_yaw
@@ -699,22 +740,25 @@ if __name__ == "__main__":
                             desired_yaw = current_yaw
                             turn = rotation_speed_perc
                         else:
+                            # full heading correction in one step, at most 0.4 of the turn stride
+                            # (normal: 2 * turn_half_rad == kinematic_laws.MAX_YAW_RAD_S)
                             error = (desired_yaw - current_yaw + pi) % (2*pi) - pi
-                            turn = np.clip(error / kinematic_laws.MAX_YAW_RAD_S, -0.4, 0.4)
+                            turn = np.clip(error / (2 * style.turn_half_rad), -0.4, 0.4)
                         endpoints = [
                             gait_endpoint(leg, (leg % 2 == 1) == (gait_state == 1),
-                                          forward_speed_perc, lateral_speed_perc, turn)
+                                          forward_speed_perc, lateral_speed_perc, turn, style)
                             for leg in range(1, 7)
                         ]
-                    tau = min(1., tau + max(0., real_dt) / GAIT_STEP_TIME)
+                    tau = min(1., tau + max(0., real_dt) / style.step_time)
                     for i in range(6):
                         swing = (i % 2 == 1) == (gait_state == 1)
-                        position, velocity = gait_sample(start_position[i], endpoints[i], swing, tau)
+                        position, velocity = gait_sample(start_position[i], endpoints[i], swing, tau, style)
                         des_feet_position[i, :3] = position
                         des_feet_velocity[i, :3] = velocity
                     if tau >= 1.:
                         gait_state = -gait_state if is_moving else 0
                         tau = 0.
+                        body_dz = style.body_dz_mm                         # the step carried the body there
 
                 des_feet_msg.data = kinematic_laws.flatten(des_feet_position)
                 des_feet_vel_msg.data = kinematic_laws.flatten(des_feet_velocity)

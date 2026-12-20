@@ -3,7 +3,7 @@
 and, treating the robot as rigid, prints the height of the mass centre above the ground as the robot is tilted
 0-180 deg towards a sector, for the present mass centre and for it raised 6.8 / 13.7 / 20.1 mm (chassis mass
 moved up 25 / 51 / 75 mm). Also prints the ground footprint. With an argument, saves the shell points, mass
-centre, mass and yaw to that .npz for round_cap.py.
+centre, mass, yaw and the base_chassis pose (Wb, for the bottom cap) to that .npz for round_cap.py.
 args: [out.npz]"""
 import rospy, numpy as np, struct, xml.etree.ElementTree as ET
 from gazebo_msgs.msg import LinkStates
@@ -80,5 +80,5 @@ for lbl, toward in (('towards sector 2 (gait tip)', 2), ('towards sector 5', 5),
             dz, 1000 * h0, 1000 * (mx - h0), amax, M * 9.81 * (mx - h0), 1000 * (hs[18] - h0),
             ' '.join('%.0f' % (1000 * (v - h0)) for v in hs[::3])))
 if OUT:
-    np.savez(OUT, P=P, com=com, M=M, yaw=yaw)
+    np.savez(OUT, P=P, com=com, M=M, yaw=yaw, Wb=world_T('base_chassis'))
     print('saved', OUT)

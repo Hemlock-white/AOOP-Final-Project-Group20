@@ -49,6 +49,13 @@ k_ang = 3
 k_vec = np.array([2*k, 2*k, 2*k_ang, 3*k_ang])                       # CLIK proportional constant
 theta1 = 0.
 clik_index = 0.                                                      # numerical index indicating current CLIK
+# ~clik_feedback (shell-centre CLIK, clik_index 1): 'measured' (default, original) integrates from and closes the loop on
+# the measured joint angles, so a shell pushed by the ground keeps the pushed pose as its new command (only the task
+# error pulls back, and a joint whose task error is zero, e.g. q4, gives no resistance). 'command' integrates from and
+# closes the loop on the previous command (kinematic inversion), so the joint PIDs hold the inverse-kinematic pose
+# against external loads, up to their effort limits (report 6.6, bottom cap study).
+clik_feedback = 'measured'
+q_cmd = None                                                         # previous bottom-leg command, kinematic coordinates
 
 
 # evaluate joint angles for given body and tiptoes position and publish to motors
@@ -56,8 +63,13 @@ def eval_inversion(motor_pub):
 
     if feedback is None or x_d is None or x_d_dot is None or up_position is None:
         return
+    global q_cmd
     joint_states, x, x_centers = feedback
     qk, q_dot, upper_joint_angles = [], [], []
+    if clik_feedback != 'command' or clik_index != 1:
+        q_cmd = None
+    elif q_cmd is None:
+        q_cmd = np.array(joint_states[:24], dtype=float)
 
     try:
         # ---------------------- CLIK - bottom legs tips ----------------------
@@ -85,9 +97,16 @@ def eval_inversion(motor_pub):
         
             for j in range(1, 7):
 
-                J_a_inv_j = kinematic_laws.centerj_jacob(j, joint_states[(4*j-4) : (4*j)])                                  # inverse of jacobian matrix (4x4)
-                qk_old = np.array([joint_states[4*j-4], joint_states[4*j-3], joint_states[4*j-2], joint_states[4*j-1]])     # current joints positions
-                x_j = x_centers[4*j-4 : 4*j]                                                                                # position vector j_th bottom center
+                if q_cmd is None:
+                    J_a_inv_j = kinematic_laws.centerj_jacob(j, joint_states[(4*j-4) : (4*j)])                              # inverse of jacobian matrix (4x4)
+                    qk_old = np.array([joint_states[4*j-4], joint_states[4*j-3], joint_states[4*j-2], joint_states[4*j-1]]) # current joints positions
+                    x_j = x_centers[4*j-4 : 4*j]                                                                            # position vector j_th bottom center
+                else:                                                                                                       # ~clik_feedback command
+                    qc = q_cmd[4*j-4 : 4*j]
+                    J_a_inv_j = kinematic_laws.centerj_jacob(j, qc)
+                    qk_old = qc.copy()
+                    fc = kinematic_laws.f_center(j, *qc)
+                    x_j = np.array([fc[0, 0], fc[1, 0], fc[3, 0], fc[4, 0]])
 
                 ke = np.multiply((x_d[j-1, :] - x_j), k_vec)    # 1x4
 
@@ -99,6 +118,9 @@ def eval_inversion(motor_pub):
                 q_dot.append(J_a_inv_j.dot(alpha + ke)[3])
 
                 qk[4*j-4 : 4*j] = qk_old + np.multiply(q_dot[4*j-4 : 4*j], DT) - qk_offset                                   # joint angles j-th bottom leg
+
+        if q_cmd is not None:
+            q_cmd = np.array(qk[:24], dtype=float) + np.tile(qk_offset, 6)        # remember the command (kinematic coordinates)
 
         # ---------------------- upper legs inverse kinematics ----------------------
         upper_joint_angles_i = kinematic_laws.up_inversion(up_position, up_angle) - q_u_offset
@@ -228,6 +250,8 @@ def get_simulated_joints(joint_msgs):
 if __name__ == "__main__":
 
     rospy.init_node('inverse_kinematic_server', anonymous = False)
+    clik_feedback = rospy.get_param('~clik_feedback', 'measured')
+    print("inverse_kinematic_server: clik_feedback =", clik_feedback)
 
     rospy.Subscriber('des_feet_position', Float64MultiArray, update_des_feet_position)
     rospy.Subscriber('des_feet_velocity', Float64MultiArray, update_des_feet_velocity)

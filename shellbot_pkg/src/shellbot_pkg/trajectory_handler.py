@@ -645,6 +645,7 @@ if __name__ == "__main__":
     roll_t = 0.                                         # [s] time inside the current tip / roll step / right phase
     contact_leg = None                                  # 0-based leg whose sector touches the ground (on the side)
     step_direction = 0                                  # direction of the roll step in progress
+    logged_phase = shell_phase                          # last phase written to the log
 
     # motion range upper legs
     z_up = h1 - r2*cos(epsilon) - xsup*cos(delta+epsilon) - ysup*sin(delta+epsilon) + sqrt(ls1**2 - ((d1+2*ysup*cos(delta+epsilon)-2*r2*sin(epsilon)-2*xsup*sin(delta+epsilon))**2)/4)
@@ -1107,6 +1108,9 @@ if __name__ == "__main__":
 
                 des_feet_position[:, :] = targets
                 des_feet_velocity[:, :] = velocities
+                if shell_phase != logged_phase:
+                    rospy.loginfo("shell phase: %s -> %s (contact leg %s)", logged_phase, shell_phase, contact_leg)
+                    logged_phase = shell_phase
 
                 des_feet_msg.data = kinematic_laws.flatten(des_feet_position)
                 des_feet_vel_msg.data = kinematic_laws.flatten(des_feet_velocity)

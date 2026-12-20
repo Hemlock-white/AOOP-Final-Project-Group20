@@ -1,0 +1,7 @@
+# CPU-only torch: run.sh installs it from the PyTorch CPU index first.
+torch>=2.2
+stable-baselines3>=2.3,<2.5
+gymnasium>=0.29,<1.1
+numpy>=1.24
+scipy>=1.10
+huggingface_hub>=0.23

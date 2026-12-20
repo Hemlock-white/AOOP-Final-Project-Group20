@@ -1,0 +1,6 @@
+.venv
+.venv/
+runs/
+train_bundle/runs/
+train_bundle/.venv/
+*.tgz

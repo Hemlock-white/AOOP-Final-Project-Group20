@@ -141,14 +141,14 @@ class Probe(object):
         self.set_state(st)
 
 
-def run_once(pr, style, request, args):
+def run_once(pr, style, request, args, y0):
     pr.stop(2.0)                                   # stand (rest pose) before the reset
     for _ in range(5):
-        pr.reset_joints_and_place(args.x0, args.y0, args.z0, 0.)   # set-up only
+        pr.reset_joints_and_place(args.x0, y0, args.z0, 0.)   # set-up only
         pr.stop(2.0)
         if not pr.legs_wound_up():
             break
-    pr.place(args.x0, args.y0, args.z0, 0.)
+    pr.place(args.x0, y0, args.z0, 0.)
     pr.style_pub.publish(String(data=request))
     t0 = time.time()
     while pr.style != style.name and time.time() - t0 < 10:
@@ -215,6 +215,7 @@ def main():
     ap.add_argument('--speed', type=float, default=0., help='override the style nominal speed')
     ap.add_argument('--x0', type=float, default=0.); ap.add_argument('--y0', type=float, default=0.)
     ap.add_argument('--z0', type=float, default=0.166)
+    ap.add_argument('--y-offsets', default='0', help='start y per repeat, cycled (e.g. 0,-0.3,0.3): other paths')
     ap.add_argument('--out', default='')
     args = ap.parse_args(rospy.myargv()[1:])
     rospy.init_node('measure_styles')
@@ -230,7 +231,10 @@ def main():
         if len(words) > 1:
             style = style.with_changes(**dict(w.split('=', 1) for w in words[1:]))
         for k in range(args.repeats):
-            r = run_once(pr, style, request, args)
+            ys = [float(v) for v in args.y_offsets.split(',')]
+            y0 = args.y0 + ys[k % len(ys)]
+            r = run_once(pr, style, request, args, y0)
+            r['y0'] = y0
             r['request'] = request
             r['terrain'], r['repeat'] = args.terrain, k
             results.append(r)

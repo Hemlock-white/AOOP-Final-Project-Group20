@@ -149,6 +149,34 @@ def slope(t, a):
     return 'uphill ramp %.1f deg, mu 1.0, %.1f m long, rising %.2f m' % (a.slope_deg, L, zt)
 
 
+# demo course: segments along +x, each COURSE_SEG m (x from PATCH_X0); terrain_course.world
+COURSE = ['smooth', 'bumpy', 'slippery', 'soft', 'smooth']
+COURSE_SEG = 1.2
+
+
+def course(t, a, rng):
+    t.slab(-2.0, PATCH_X0, FLAT_MU, color='0.75 0.75 0.75 1')
+    for i, kind in enumerate(COURSE):
+        x0 = PATCH_X0 + i * COURSE_SEG
+        x1 = x0 + COURSE_SEG
+        if kind == 'slippery':
+            t.slab(x0, x1, a.slip_mu, color='0.6 0.75 0.9 1')
+        elif kind == 'soft':
+            t.slab(x0, x1, FLAT_MU, kp=a.soft_kp, kd=a.soft_kd, color='0.55 0.4 0.25 1')
+        else:
+            t.slab(x0, x1, FLAT_MU, color='0.55 0.7 0.55 1')
+        if kind == 'bumpy':
+            cover = 0.
+            while cover < 0.45 * COURSE_SEG * PATCH_W:
+                h, r = rng.uniform(0.01, 0.03), rng.uniform(0.06, 0.12)
+                x, y = rng.uniform(x0 + 0.05, x1 - 0.05), rng.uniform(-PATCH_W / 2, PATCH_W / 2)
+                t.sphere((x, y, h - r), r, FLAT_MU, color='0.5 0.45 0.35 1')
+                cover += math.pi * (2 * r * h - h * h)
+    xe = PATCH_X0 + len(COURSE) * COURSE_SEG
+    t.slab(xe, xe + 2.0, FLAT_MU, color='0.75 0.75 0.75 1')
+    return 'demo course, %.1f m segments from x = %.2f: %s' % (COURSE_SEG, PATCH_X0, ' | '.join(COURSE))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('out', nargs='?', default=os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -161,13 +189,13 @@ def main():
     ap.add_argument('--only', default='')
     a = ap.parse_args()
     classes = {'smooth': smooth, 'bumpy': bumpy, 'rough': rough, 'slippery': slippery, 'soft': soft,
-               'slope': slope}
+               'slope': slope, 'course': course}
     for name, fn in classes.items():
         if a.only and name not in a.only.split(','):
             continue
         t = Terrain()
         rng = random.Random('%s-%d' % (name, a.seed))
-        desc = fn(t, a, rng) if name in ('bumpy', 'rough') else fn(t, a)
+        desc = fn(t, a, rng) if name in ('bumpy', 'rough', 'course') else fn(t, a)
         path = os.path.join(a.out, 'terrain_%s.world' % name)
         with open(path, 'w') as f:
             f.write(HEADER % {'name': name, 'desc': desc})

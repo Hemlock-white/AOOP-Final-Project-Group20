@@ -1,0 +1,15 @@
+<launch>
+  <!-- Demo: the hexapod walks the mixed course (worlds/terrain_course.world: smooth | bumpy | slippery | soft)
+       and style_by_terrain picks the gait style from config/style_speed_table.yaml for the terrain ahead. -->
+  <arg name="hide_gazebo" default="true"/>
+  <include file="$(find shellbot_pkg)/launch/gait_test.launch">
+    <arg name="world" value="$(find shellbot_pkg)/worlds/terrain_course.world"/>
+    <arg name="hide_gazebo" value="$(arg hide_gazebo)"/>
+    <arg name="qdot_limit" value="8"/>
+  </include>
+  <node name="style_by_terrain" pkg="shellbot_pkg" type="style_by_terrain.py" output="screen">
+    <param name="table" value="$(find shellbot_pkg)/config/style_speed_table.yaml"/>
+    <param name="segments" value="0.4:smooth,1.6:smooth,2.8:bumpy,4.0:slippery,5.2:soft"/>
+    <param name="stop_x" value="6.2"/>
+  </node>
+</launch>

@@ -115,3 +115,17 @@ def test_box_swing_profile():
         h = 1e-6
         dp = (th.gait_sample(s, e, True, ph + h, st)[0] - th.gait_sample(s, e, True, ph - h, st)[0]) / (2 * h * st.step_time)
         assert np.allclose(dp, th.gait_sample(s, e, True, ph, st)[1], atol=1e-3)
+
+
+# ------------------------------------------------- demo policy (style_by_terrain)
+def test_table_policy_picks_cheapest_traversable_style():
+    pytest.importorskip('rospy')
+    import style_by_terrain as sbt
+    data = {'styles': ['fast', 'careful'],
+            'speed': {'fast': {'smooth': 0.1, 'rough': 0.0}, 'careful': {'smooth': 0.02, 'rough': 0.01}},
+            'fail_rate': {'fast': {'smooth': 0.0, 'rough': 1.0}, 'careful': {'smooth': 0.0, 'rough': 0.5}}}
+    pol = sbt.TablePolicy(sbt.StyleTable(data))
+    assert pol.act('smooth') == 'fast'
+    assert pol.act('rough') == 'careful'
+    tm = sbt.TerrainMap.parse('1.0:smooth,2.0:rough')
+    assert (tm.terrain_at(0.5), tm.terrain_at(1.5), tm.terrain_at(9)) == ('smooth', 'rough', 'smooth')

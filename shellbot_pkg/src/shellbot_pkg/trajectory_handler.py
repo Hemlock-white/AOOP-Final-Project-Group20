@@ -149,12 +149,35 @@ def gait_endpoint(leg, support, forward, lateral, turn, style=NORMAL_STYLE):
 def gait_sample(start, end, swing, phase, style=NORMAL_STYLE):
     # style: step time and foot lift (normal = GAIT_STEP_TIME, Z_STEP_RAISE)
     step_time, z_raise = style.step_time, style.z_raise_mm
+    if swing and style.swing_profile == 'box':
+        return box_swing_sample(start, end, phase, style)
     delta = end - start
     position = start + smooth(phase) * delta
     velocity = smooth_rate(phase) * delta / step_time
     if swing:
         position[2] += z_raise * sin(pi * phase)**2
         velocity[2] += z_raise * pi * sin(2 * pi * phase) / step_time
+    return position, velocity
+
+
+def box_swing_sample(start, end, phase, style):
+    # swing foot: rise straight up during the first `lift_share` of the step, move across at full height,
+    # come straight down during the last `lift_share` (clears block edges a sine arc would clip)
+    a, step_time = style.lift_share, style.step_time
+    delta = end - start
+    position, velocity = start.copy(), np.zeros(3)
+    if phase <= a:                                   # lift
+        position[2] += style.z_raise_mm * smooth(phase / a)
+        velocity[2] = style.z_raise_mm * smooth_rate(phase / a) / (a * step_time)
+    elif phase < 1 - a:                              # across, at full height
+        u = (phase - a) / (1 - 2 * a)
+        position = start + smooth(u) * delta
+        position[2] = start[2] + smooth(u) * delta[2] + style.z_raise_mm
+        velocity = smooth_rate(u) * delta / ((1 - 2 * a) * step_time)
+    else:                                            # down onto the end point
+        position = end.copy()
+        position[2] += style.z_raise_mm * smooth((1 - phase) / a)
+        velocity[2] = -style.z_raise_mm * smooth_rate((1 - phase) / a) / (a * step_time)
     return position, velocity
 
 

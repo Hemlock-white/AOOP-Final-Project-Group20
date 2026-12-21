@@ -86,3 +86,32 @@ def test_trajectory_handler_style_changes_lift_and_height():
     assert e[2] == pytest.approx(th.height - c.body_dz_mm)
     p, _ = th.gait_sample(np.zeros(3), np.zeros(3), True, 0.5, c)
     assert p[2] == pytest.approx(c.z_raise_mm)
+
+
+def test_request_with_parameter_changes():
+    sel = gs.GaitStyleSelector()
+    assert sel.request('careful lift=80 profile=box T=2')
+    st = sel.apply_pending()
+    assert (st.name, st.z_raise_mm, st.swing_profile, st.step_time) == ('careful', 80., 'box', 2.)
+    assert gs.STYLES['careful'].z_raise_mm == 60.                    # the table entry is untouched
+    assert not sel.request('careful wings=2')
+    assert not sel.request('careful profile=zigzag')
+    assert sel.pending is None
+
+
+def test_box_swing_profile():
+    pytest.importorskip('rospy')
+    import trajectory_handler as th
+    st = gs.STYLES['normal'].with_changes(profile='box', lift=50, share=0.25)
+    s, e = np.array([270., 20., -160.]), np.array([240., 20., -160.])
+    p, v = th.gait_sample(s, e, True, 0.25, st)                       # top of the lift, not moved yet
+    assert np.allclose(p, s + [0, 0, 50])
+    p, _ = th.gait_sample(s, e, True, 0.5, st)
+    assert p[2] == pytest.approx(-110.) and p[0] == pytest.approx(255.)
+    p, _ = th.gait_sample(s, e, True, 1.0, st)
+    assert np.allclose(p, e)
+    # numerical derivative matches the feed-forward velocity
+    for ph in (0.1, 0.4, 0.6, 0.9):
+        h = 1e-6
+        dp = (th.gait_sample(s, e, True, ph + h, st)[0] - th.gait_sample(s, e, True, ph - h, st)[0]) / (2 * h * st.step_time)
+        assert np.allclose(dp, th.gait_sample(s, e, True, ph, st)[1], atol=1e-3)

@@ -9,7 +9,8 @@ select the style on /gait_style, wait until it is active and the body height has
 the style's nominal speed straight ahead (+x) on /cmd_vel. The walk ends when the body has advanced
 --dist m, on a fall (tilt > 45 deg), when stuck (< 5 cm progress in 15 s) or at --timeout.
 
-Recorded per run: progress, mean speed (start-up included) and steady speed (from x0 + 0.10 m to the end),
+Recorded per run: progress, mean speed (start-up included) and terrain speed (from --meas-from m of progress,
+where the body centre reaches the patch edge in the terrain worlds, to the end),
 lateral drift, yaw change, max tilt, outcome; lower-leg joints q1..q4: share of samples at >= 95 % of the
 effort limit, max |joint speed| while saturated and overall (Gazebo clips effort but has no torque-speed
 curve, so a saturated joint can turn faster than a real AX-12A/18A: 6.2/10.2 rad/s unloaded).
@@ -22,10 +23,11 @@ import time
 
 import rospy
 from geometry_msgs.msg import Twist, Pose, Quaternion
-from std_msgs.msg import String
+from std_msgs.msg import String, Float64MultiArray
 from sensor_msgs.msg import JointState
 from gazebo_msgs.msg import ModelStates, ModelState
-from gazebo_msgs.srv import SetModelState
+from gazebo_msgs.srv import SetModelState, SetModelConfiguration
+from std_srvs.srv import Empty
 from tf.transformations import euler_from_quaternion, quaternion_from_euler
 
 import os
@@ -48,10 +50,15 @@ class Probe(object):
         rospy.Subscriber('/gazebo/model_states', ModelStates, self.on_states, queue_size=1)
         rospy.Subscriber('gait_style_state', String, self.on_style)
         rospy.Subscriber('/joint_states', JointState, self.on_joints, queue_size=5)
+        rospy.Subscriber('clik_qdot_peak', Float64MultiArray, self.on_qdot, queue_size=5)
         self.cmd = rospy.Publisher('cmd_vel', Twist, queue_size=1)
         self.style_pub = rospy.Publisher('gait_style', String, queue_size=1, latch=True)
         rospy.wait_for_service('/gazebo/set_model_state')
         self.set_state = rospy.ServiceProxy('/gazebo/set_model_state', SetModelState)
+        self.set_config = rospy.ServiceProxy('/gazebo/set_model_configuration', SetModelConfiguration)
+        self.pause = rospy.ServiceProxy('/gazebo/pause_physics', Empty)
+        self.unpause = rospy.ServiceProxy('/gazebo/unpause_physics', Empty)
+        self.jpos = {}
 
     def on_states(self, m):
         if 'shellbot' in m.name:
@@ -69,9 +76,16 @@ class Probe(object):
         self.vsat = {j: 0. for j in EFFORT}
         self.vmax = {j: 0. for j in EFFORT}
         self.over = {j: 0 for j in EFFORT}     # samples above the unloaded datasheet speed
+        self.qmax = {j: 0. for j in EFFORT}
+        self.qdot_peaks = []                   # CLIK commanded joint-rate peak (over legs) per IK cycle
         self.recording = False
 
+    def on_qdot(self, m):
+        if self.recording and m.data:
+            self.qdot_peaks.append(max(m.data))
+
     def on_joints(self, m):
+        self.jpos = dict(zip(m.name, m.position))
         if not self.recording:
             return
         self.jn += 1
@@ -82,6 +96,7 @@ class Probe(object):
             if j not in EFFORT:
                 continue
             self.vmax[j] = max(self.vmax[j], abs(v))
+            self.qmax[j] = max(self.qmax[j], abs(self.jpos[n]))
             if abs(v) > NOLOAD[j]:
                 self.over[j] += 1
             if abs(e) >= 0.95 * EFFORT[j]:
@@ -90,15 +105,31 @@ class Probe(object):
 
     def joint_summary(self):
         n = max(6 * self.jn, 1)
-        return {('q%s' % j): {'sat_pct': round(100. * self.sat[j] / n, 2), 'vmax_sat': round(self.vsat[j], 2),
-                              'vmax': round(self.vmax[j], 2), 'over_noload_pct': round(100. * self.over[j] / n, 2)}
-                for j in sorted(EFFORT)}
+        q = sorted(self.qdot_peaks) or [0.]
+        clik = {'clik_qdot_p50': round(q[len(q) // 2], 2), 'clik_qdot_p99': round(q[int(0.99 * (len(q) - 1))], 2),
+                'clik_qdot_max': round(q[-1], 2), 'clik_qdot_over6_pct': round(100. * sum(v > 6. for v in q) / len(q), 2)}
+        return dict(clik, **{('q%s' % j): {'sat_pct': round(100. * self.sat[j] / n, 2), 'vmax_sat': round(self.vsat[j], 2),
+                              'vmax': round(self.vmax[j], 2), 'over_noload_pct': round(100. * self.over[j] / n, 2),
+                              'qmax': round(self.qmax[j], 2)}
+                for j in sorted(EFFORT)})
 
     def stop(self, secs):
         t_end = rospy.get_time() + secs              # sim time
         while rospy.get_time() < t_end and not rospy.is_shutdown():
             self.cmd.publish(Twist())
             rospy.sleep(0.1)
+
+    def legs_wound_up(self):
+        """True if a lower-leg joint is far from any walking pose (the CLIK diverged and folded a leg)."""
+        return any(abs(p) > 2.0 for n, p in self.jpos.items() if n.startswith('q_b_') and n[-1] in '23')
+
+    def reset_joints_and_place(self, x, y, z, yaw):
+        """set-up only: physics paused, every joint back to the URDF zero (= standing pose), robot upright."""
+        names = sorted(self.jpos)
+        self.pause()
+        self.set_config('shellbot', 'robot_description', names, [0.] * len(names))
+        self.place(x, y, z, yaw)
+        self.unpause()
 
     def place(self, x, y, z, yaw):
         st = ModelState()
@@ -110,10 +141,15 @@ class Probe(object):
         self.set_state(st)
 
 
-def run_once(pr, style, args):
+def run_once(pr, style, request, args):
     pr.stop(2.0)                                   # stand (rest pose) before the reset
-    pr.place(args.x0, args.y0, args.z0, 0.)        # set-up only
-    pr.style_pub.publish(String(data=style.name))
+    for _ in range(5):
+        pr.reset_joints_and_place(args.x0, args.y0, args.z0, 0.)   # set-up only
+        pr.stop(2.0)
+        if not pr.legs_wound_up():
+            break
+    pr.place(args.x0, args.y0, args.z0, 0.)
+    pr.style_pub.publish(String(data=request))
     t0 = time.time()
     while pr.style != style.name and time.time() - t0 < 10:
         pr.stop(0.2)
@@ -136,10 +172,12 @@ def run_once(pr, style, args):
         prog = x - x0
         max_tilt = max(max_tilt, tilt)
         hist.append((t, prog))
-        if t_steady is None and prog >= 0.10:
+        if t_steady is None and prog >= args.meas_from:
             t_steady = t
         if tilt > FALL_TILT:
             outcome = 'fall'; break
+        if pr.legs_wound_up():
+            outcome = 'ik_fold'; break
         if prog >= args.dist:
             outcome = 'done'; break
         old = [p for (tt, p) in hist if tt <= t - STUCK_WINDOW]
@@ -156,8 +194,9 @@ def run_once(pr, style, args):
     res = {
         'style': style.name, 'cmd': v, 'outcome': outcome, 'time': round(t_end, 2), 'progress': round(prog, 3),
         'speed_mean': round(prog / t_end, 4) if t_end > 0 else 0.,
-        'speed_steady': (round((prog - 0.10) / (t_end - t_steady), 4)
-                         if t_steady is not None and t_end - t_steady > 1. else None),
+        'speed_terrain': (round((prog - args.meas_from) / (t_end - t_steady), 4)
+                          if t_steady is not None and t_end - t_steady > 1. else None),
+        'terrain_m': round(max(0., prog - args.meas_from), 3),
         'lateral': round(y - y0, 3), 'yaw_change_deg': round(math.degrees((yaw - yaw0 + math.pi) % (2 * math.pi) - math.pi), 1),
         'max_tilt_deg': round(max_tilt, 1), 'final_tilt_deg': round(tilt, 1),
         'joints': pr.joint_summary(),
@@ -171,7 +210,8 @@ def main():
     ap.add_argument('--styles', default=','.join(gait_styles.STYLE_ORDER))
     ap.add_argument('--repeats', type=int, default=3)
     ap.add_argument('--dist', type=float, default=2.0)
-    ap.add_argument('--timeout', type=float, default=60.)
+    ap.add_argument('--timeout', type=float, default=100.)
+    ap.add_argument('--meas-from', type=float, default=0.40, help='progress where the terrain speed timing starts')
     ap.add_argument('--speed', type=float, default=0., help='override the style nominal speed')
     ap.add_argument('--x0', type=float, default=0.); ap.add_argument('--y0', type=float, default=0.)
     ap.add_argument('--z0', type=float, default=0.166)
@@ -183,19 +223,25 @@ def main():
     while pr.pose is None and time.time() - t0 < 30:
         rospy.sleep(0.2)
     results = []
-    for name in args.styles.split(','):
+    for entry in args.styles.split(','):             # name or name:key=val:key=val (tuning)
+        words = entry.split(':')
+        name, request = words[0], ' '.join(words)
         style = gait_styles.STYLES[name]
+        if len(words) > 1:
+            style = style.with_changes(**dict(w.split('=', 1) for w in words[1:]))
         for k in range(args.repeats):
-            r = run_once(pr, style, args)
+            r = run_once(pr, style, request, args)
+            r['request'] = request
             r['terrain'], r['repeat'] = args.terrain, k
             results.append(r)
             j = r['joints']
-            print('RUN %s %s #%d: %s prog %.2f m in %.1f s, v %.4f (steady %s) lat %+.3f yaw %+.1f tilt max %.1f | '
-                  'sat%% q1 %.1f q2 %.1f q3 %.1f q4 %.1f | vmax q1 %.1f q2 %.1f q3 %.1f q4 %.1f' % (
+            print('RUN %s %s #%d: %s prog %.2f m in %.1f s, v %.4f (terrain %s) lat %+.3f yaw %+.1f tilt max %.1f | '
+                  'sat%% q1 %.1f q2 %.1f q3 %.1f q4 %.1f | vmax q1 %.1f q2 %.1f q3 %.1f q4 %.1f | clik qdot p99 %.1f max %.1f' % (
                       args.terrain, name, k, r['outcome'], r['progress'], r['time'], r['speed_mean'],
-                      r['speed_steady'], r['lateral'], r['yaw_change_deg'], r['max_tilt_deg'],
+                      r['speed_terrain'], r['lateral'], r['yaw_change_deg'], r['max_tilt_deg'],
                       j['q1']['sat_pct'], j['q2']['sat_pct'], j['q3']['sat_pct'], j['q4']['sat_pct'],
-                      j['q1']['vmax'], j['q2']['vmax'], j['q3']['vmax'], j['q4']['vmax']), flush=True)
+                      j['q1']['vmax'], j['q2']['vmax'], j['q3']['vmax'], j['q4']['vmax'],
+                      j['clik_qdot_p99'], j['clik_qdot_max']), flush=True)
             if args.out:
                 with open(args.out, 'w') as f:
                     json.dump(results, f, indent=1)

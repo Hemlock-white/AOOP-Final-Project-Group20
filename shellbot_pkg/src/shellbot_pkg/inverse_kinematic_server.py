@@ -49,6 +49,10 @@ k_ang = 3
 k_vec = np.array([2*k, 2*k, 2*k_ang, 3*k_ang])                       # CLIK proportional constant
 theta1 = 0.
 clik_index = 0.                                                      # numerical index indicating current CLIK
+# CLIK (feet) joint-rate cap, rad/s; 0 = off (original behaviour). Param ~qdot_limit. Diagnostics on /clik_qdot_peak
+qdot_limit = 0.
+qdot_peak = np.zeros(6)
+qdot_peak_msg = Float64MultiArray()
 
 
 # evaluate joint angles for given body and tiptoes position and publish to motors
@@ -72,11 +76,16 @@ def eval_inversion(motor_pub):
                 ke = np.multiply((x_d[j-1, 0:3] - x_j), k)    # 1x3
 
                 alpha = np.multiply(x_d_dot[j-1, 0:3], 1)
-                
+
+                dq = J_a_inv_j.dot(alpha + ke)
+                peak = np.max(np.abs(dq))
+                qdot_peak[j-1] = peak
+                if qdot_limit > 0 and peak > qdot_limit:  # near a singularity: keep the direction, cap the rate
+                    dq = dq * (qdot_limit / peak)
                 q_dot.append(theta1)
-                q_dot.append(J_a_inv_j.dot(alpha + ke)[0])
-                q_dot.append(J_a_inv_j.dot(alpha + ke)[1])
-                q_dot.append(J_a_inv_j.dot(alpha + ke)[2])
+                q_dot.append(dq[0])
+                q_dot.append(dq[1])
+                q_dot.append(dq[2])
 
                 qk[4*j-4 : 4*j] = qk_old + np.multiply(q_dot[4*j-4 : 4*j], DT) - qk_offset                     # joint angles j-th bottom leg
 
@@ -242,6 +251,9 @@ if __name__ == "__main__":
     actual_centers_pub = rospy.Publisher('actual_centers', Float64MultiArray, queue_size=1)
     inv_kin_pos_pub = rospy.Publisher('inv_kin_pos', Float64MultiArray, queue_size=1)
     qdot_pub = rospy.Publisher('qdot', Float64MultiArray, queue_size=1)
+    qdot_peak_pub = rospy.Publisher('clik_qdot_peak', Float64MultiArray, queue_size=1)
+    qdot_limit = float(rospy.get_param('~qdot_limit', 0.))
+    print("inverse_kinematic_server: CLIK joint-rate cap %s" % (('%.1f rad/s' % qdot_limit) if qdot_limit > 0 else 'off'))
 
     rospy.Subscriber('joint_states', JointState, get_simulated_joints)
 
@@ -253,6 +265,8 @@ if __name__ == "__main__":
         while not rospy.is_shutdown():  # check for Ctrl-C
 
             eval_inversion(motor_controller_pub)    # main function
+            qdot_peak_msg.data = list(qdot_peak)
+            qdot_peak_pub.publish(qdot_peak_msg)
 
             rate.sleep()  # "rate" (instead of "time") can handle simulated time
 

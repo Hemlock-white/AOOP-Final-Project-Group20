@@ -1,0 +1,13 @@
+3803 samples
+q_b_1      max|v| 10.20  p99 5.77 rad/s  effort-saturated 2.6%
+q_b_2      max|v| 10.41  p99 5.70 rad/s  effort-saturated 5.8%
+q_b_3      max|v| 10.13  p99 6.77 rad/s  effort-saturated 7.5%
+q_b_4      max|v| 10.19  p99 7.46 rad/s  effort-saturated 4.8%
+q_b_5      max|v| 10.56  p99 7.59 rad/s  effort-saturated 7.6%
+q_b_6      max|v| 10.27  p99 7.13 rad/s  effort-saturated 6.9%
+q_u_1      max|v| 0.69  p99 0.30 rad/s  effort-saturated 0.0%
+q_u_2      max|v| 0.75  p99 0.28 rad/s  effort-saturated 0.0%
+q_u_3      max|v| 0.82  p99 0.37 rad/s  effort-saturated 0.0%
+q_u_4      max|v| 0.66  p99 0.37 rad/s  effort-saturated 0.0%
+q_u_5      max|v| 0.73  p99 0.31 rad/s  effort-saturated 0.0%
+q_u_6      max|v| 0.79  p99 0.37 rad/s  effort-saturated 0.0%

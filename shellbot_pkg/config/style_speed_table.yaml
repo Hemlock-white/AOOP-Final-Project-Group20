@@ -1,0 +1,26 @@
+# Style speed table (format: session_briefs/00_common.md), written by test/sim/build_style_table.py
+# measured: Gazebo, gait_test.launch qdot_limit:=8, measure_styles.py (3 runs, 2 m, 100 s timeout),
+#   worlds/terrain_<class>.world; speed = pooled terrain speed at the style's nominal command,
+#   0.0 if every run failed; fail_rate = (falls + stuck + folded legs) per terrain metre, capped at 1.
+#   With 3 runs a zero fail_rate only means no failure in a few metres.
+# assumed: session A's assumed values (ml/speed_table.yaml) for cells not yet measured.
+# Idealisations: see session_briefs/notes_B_gaits.md (effort clip without torque-speed curve, ODE contact).
+cell_size: 0.25
+styles: [fast, normal, steady, careful]
+terrains: [smooth, bumpy, rough, slippery, soft, slope]
+switch_time: 2.0
+speed:
+  fast:    {smooth: 0.097, bumpy: 0.000, rough: 0.000, slippery: 0.090, soft: 0.036, slope: 0.040}
+  normal:  {smooth: 0.049, bumpy: 0.043, rough: 0.000, slippery: 0.040, soft: 0.017, slope: 0.032}
+  steady:  {smooth: 0.036, bumpy: 0.000, rough: 0.000, slippery: 0.026, soft: 0.000, slope: 0.028}
+  careful: {smooth: 0.024, bumpy: 0.023, rough: 0.019, slippery: 0.017, soft: 0.000, slope: 0.016}
+fail_rate:
+  fast:    {smooth: 0.000, bumpy: 0.935, rough: 1.000, slippery: 0.000, soft: 0.000, slope: 0.100}
+  normal:  {smooth: 0.000, bumpy: 0.000, rough: 1.000, slippery: 0.000, soft: 0.000, slope: 0.040}
+  steady:  {smooth: 0.000, bumpy: 1.000, rough: 0.792, slippery: 0.000, soft: 1.000, slope: 0.015}
+  careful: {smooth: 0.000, bumpy: 0.211, rough: 0.241, slippery: 0.000, soft: 1.000, slope: 0.002}
+source:
+  fast:    {smooth: measured, bumpy: measured, rough: measured, slippery: measured, soft: measured, slope: assumed}
+  normal:  {smooth: measured, bumpy: measured, rough: measured, slippery: measured, soft: measured, slope: assumed}
+  steady:  {smooth: measured, bumpy: measured, rough: measured, slippery: measured, soft: measured, slope: assumed}
+  careful: {smooth: measured, bumpy: measured, rough: measured, slippery: measured, soft: measured, slope: assumed}
